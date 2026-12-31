@@ -5,24 +5,73 @@ const postcss = require('postcss');
 const tailwind = require('tailwindcss');
 
 const component = 'happy_new_year_2027_hanabi_wishing_website.tsx';
+const IMAGE_MIME_TYPES = {
+  '.jpeg': 'image/jpeg',
+  '.jpg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+};
 
-async function bundleScript(contents, loader) {
+async function loadPrivatePhotoDataUrl() {
+  const privateDir = path.join(__dirname, '.private');
+  let entries;
+  try {
+    entries = await fs.readdir(privateDir, { withFileTypes: true });
+  } catch {
+    return '';
+  }
+
+  const imageEntry = entries.find(
+    (entry) => entry.isFile() && IMAGE_MIME_TYPES[path.extname(entry.name).toLowerCase()],
+  );
+  if (!imageEntry) return '';
+
+  const ext = path.extname(imageEntry.name).toLowerCase();
+  const bytes = await fs.readFile(path.join(privateDir, imageEntry.name));
+  return `data:${IMAGE_MIME_TYPES[ext]};base64,${bytes.toString('base64')}`;
+}
+
+async function bundleScript(contents, loader, define = {}) {
   const bundle = await esbuild.build({
     stdin: { contents, resolveDir: __dirname, loader },
     bundle: true,
     loader: { '.jpeg': 'dataurl' },
+    define,
     minify: true,
     write: false,
   });
   return bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 }
 
+function renderAppHtml(script, css) {
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Hanabi 2027</title>
+  <style>${css}</style>
+</head>
+<body>
+  <div id="root"></div>
+  <script>${script}</script>
+</body>
+</html>
+`;
+}
+
 async function buildPreview() {
-  const [script, backgroundScript, styles] = await Promise.all([
-    bundleScript(`import React from 'react';
+  const appEntry = `import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './${component}';
-createRoot(document.getElementById('root')).render(React.createElement(App));`, 'jsx'),
+createRoot(document.getElementById('root')).render(React.createElement(App));`;
+  const privatePhoto = await loadPrivatePhotoDataUrl();
+
+  const [publicScript, distScript, backgroundScript, styles] = await Promise.all([
+    bundleScript(appEntry, 'jsx', { __HANABI_PHOTO__: '""' }),
+    privatePhoto
+      ? bundleScript(appEntry, 'jsx', { __HANABI_PHOTO__: JSON.stringify(privatePhoto) })
+      : Promise.resolve(''),
     bundleScript(`import { mountHanabiBackground } from './hanabi-background';
 const canvas = document.querySelector('canvas');
 const show = mountHanabiBackground(canvas);
@@ -39,20 +88,8 @@ canvas.addEventListener('keydown', (event) => {
     ),
   ]);
 
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Hanabi 2027</title>
-  <style>${styles.css}</style>
-</head>
-<body>
-  <div id="root"></div>
-  <script>${script}</script>
-</body>
-</html>
-`;
+  const html = renderAppHtml(publicScript, styles.css);
+  const distHtml = distScript ? renderAppHtml(distScript, styles.css) : html;
   const backgroundHtml = `<!doctype html>
 <html lang="en">
 <head>
@@ -77,7 +114,7 @@ canvas.addEventListener('keydown', (event) => {
   await Promise.all([
     fs.writeFile(path.join(__dirname, 'hanabi-preview.html'), html),
     fs.writeFile(path.join(__dirname, 'hanabi-background.html'), backgroundHtml),
-    fs.writeFile(path.join(dist, 'index.html'), html),
+    fs.writeFile(path.join(dist, 'index.html'), distHtml),
     fs.writeFile(path.join(dist, 'background.html'), backgroundHtml),
   ]);
 }

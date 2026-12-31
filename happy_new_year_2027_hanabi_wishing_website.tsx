@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { mountHanabiBackground, type FireworkControls } from './hanabi-background';
 
+declare const __HANABI_PHOTO__: string | undefined;
+
 const DEFAULT_RECIPIENT = 'Aparna';
+const DEFAULT_PHOTO = typeof __HANABI_PHOTO__ === 'string' ? __HANABI_PHOTO__ : '';
 
 type IconProps = { className?: string };
 type LetterStage = 'hidden' | 'envelope' | 'opening' | 'reading' | 'swirling' | 'lantern';
@@ -11,6 +14,7 @@ type LetterProps = {
   onOpen: () => void;
   onStageChange: (stage: LetterStage) => void;
   onClose: () => void;
+  friendPhoto: string;
   friendName: string;
   senderName: string;
   yearText: string;
@@ -393,7 +397,7 @@ function WishThreads({ mode, words = [] }: { mode: 'weave' | 'vortex'; words?: s
 
 function CinematicLetter3DExperience({
   stage, onOpen, onStageChange, onClose,
-  friendName, senderName, yearText, wishMessage,
+  friendPhoto, friendName, senderName, yearText, wishMessage,
 }: LetterProps) {
   const envelopeRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -526,6 +530,7 @@ function CinematicLetter3DExperience({
           font: clamp(21px, 4.25vw, 47px)/1.18 'Great Vibes', Georgia, serif;
           color: var(--gold); overflow: hidden;
         }
+        .wish-keepsake.has-photo { place-content: stretch; grid-template-rows: auto minmax(0, 1fr); }
         .wish-keepsake-title { text-align: center; max-width: 100%; overflow-wrap: anywhere; }
         .wish-keepsake img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
         .stage-opening .wish-flap { animation: wish-flip 1.06s .22s ease-in-out both; }
@@ -736,9 +741,9 @@ function CinematicLetter3DExperience({
           <div className="wish-envelope-shell" aria-hidden="true">
             <div className="wish-envelope-base" />
             {opening && (
-              <div className="wish-keepsake">
+              <div className={friendPhoto ? 'wish-keepsake has-photo' : 'wish-keepsake'}>
                 <p className="wish-keepsake-title">Happy New Year {recipientName}</p>
-
+                {friendPhoto && <img src={friendPhoto} alt="" />}
               </div>
             )}
             <div className="wish-pocket" />
@@ -771,7 +776,7 @@ function CinematicLetter3DExperience({
             <p className="wish-paper-header">New Year · {yearText}</p>
             <h2 className="wish-salutation">Hey, {recipientName} <span className="wish-heart">❤️</span></h2>
           </header>
-
+          {friendPhoto && <img className="wish-photo" src={friendPhoto} alt={recipientName} />}
           <div className="wish-message">
             {paragraphs.map((paragraph, index) => (
               <p className="wish-paragraph" style={{ '--ink-delay': (0.45 + index * 0.52) + 's' } as WishStyle} key={index}>{paragraph}</p>
@@ -801,7 +806,13 @@ function CinematicLetter3DExperience({
           </div>
           <h2 className="wish-lantern-heading" tabIndex={-1} ref={lanternHeadingRef}>Here’s to a brighter {yearText}.</h2>
           <div className="wish-lantern">
-            <span aria-hidden="true">✧</span>
+            {friendPhoto ? (
+              <div className="wish-lantern-portrait">
+                <img src={friendPhoto} alt={recipientName} />
+              </div>
+            ) : (
+              <span aria-hidden="true">✧</span>
+            )}
           </div>
           <div className="wish-actions">
             <button onClick={() => onStageChange('reading')}>Read again</button>
@@ -984,6 +995,7 @@ export default function App() {
           onOpen={handleOpenEnvelope}
           onStageChange={setLetterStage}
           onClose={() => setLetterStage('hidden')}
+          friendPhoto={DEFAULT_PHOTO}
           friendName={friendName}
           senderName={senderName}
           yearText={yearText}
