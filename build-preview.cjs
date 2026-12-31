@@ -6,29 +6,39 @@ const tailwind = require('tailwindcss');
 
 const component = 'happy_new_year_2027_hanabi_wishing_website.tsx';
 
+async function bundleScript(contents, loader) {
+  const bundle = await esbuild.build({
+    stdin: { contents, resolveDir: __dirname, loader },
+    bundle: true,
+    loader: { '.jpeg': 'dataurl' },
+    minify: true,
+    write: false,
+  });
+  return bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+}
+
 async function buildPreview() {
-  const [bundle, styles] = await Promise.all([
-    esbuild.build({
-      stdin: {
-        contents: `import React from 'react';
+  const [script, backgroundScript, styles] = await Promise.all([
+    bundleScript(`import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './${component}';
-createRoot(document.getElementById('root')).render(React.createElement(App));`,
-        resolveDir: __dirname,
-        loader: 'jsx',
-      },
-      bundle: true,
-      loader: { '.jpeg': 'dataurl' },
-      minify: true,
-      write: false,
-    }),
+createRoot(document.getElementById('root')).render(React.createElement(App));`, 'jsx'),
+    bundleScript(`import { mountHanabiBackground } from './hanabi-background';
+const canvas = document.querySelector('canvas');
+const show = mountHanabiBackground(canvas);
+canvas.addEventListener('click', (event) => show?.launchAtScreenPos(event.clientX, event.clientY));
+canvas.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  event.preventDefault();
+  const bounds = canvas.getBoundingClientRect();
+  show?.launchAtScreenPos(bounds.left + bounds.width / 2, bounds.top + bounds.height * 0.26);
+});`, 'js'),
     postcss([tailwind({ content: [path.join(__dirname, component)] })]).process(
       '@tailwind base; @tailwind components; @tailwind utilities;',
       { from: undefined },
     ),
   ]);
 
-  const script = bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -43,12 +53,32 @@ createRoot(document.getElementById('root')).render(React.createElement(App));`,
 </body>
 </html>
 `;
+  const backgroundHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Hanabi Fireworks Background</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #02040d; }
+    canvas { display: block; width: 100%; height: 100%; height: 100dvh; cursor: crosshair; }
+    canvas:focus-visible { outline: 2px solid #ffd859; outline-offset: -4px; }
+  </style>
+</head>
+<body>
+  <canvas tabindex="0" aria-label="New Year fireworks over a riverside city. Tap the sky or press Enter to launch fireworks."></canvas>
+  <script>${backgroundScript}</script>
+</body>
+</html>
+`;
 
+  const dist = path.join(__dirname, 'dist');
+  await fs.mkdir(dist, { recursive: true });
   await Promise.all([
     fs.writeFile(path.join(__dirname, 'hanabi-preview.html'), html),
-    fs
-      .mkdir(path.join(__dirname, 'dist'), { recursive: true })
-      .then(() => fs.writeFile(path.join(__dirname, 'dist', 'index.html'), html)),
+    fs.writeFile(path.join(__dirname, 'hanabi-background.html'), backgroundHtml),
+    fs.writeFile(path.join(dist, 'index.html'), html),
+    fs.writeFile(path.join(dist, 'background.html'), backgroundHtml),
   ]);
 }
 
