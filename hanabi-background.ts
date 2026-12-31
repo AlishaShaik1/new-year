@@ -310,6 +310,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
   // Show Timeline State
   let showStartTime = performance.now();
+  let showNeedsAnchor = true;
   let scheduledEvents: { time: number; fired: boolean; fn: () => void }[] = [];
   let textMode: 'none' | 'countdown' | 'greeting' = 'none';
   let activeTextLines: string[] = [];
@@ -1341,6 +1342,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   function startShow() {
     clearScheduledTimers();
     showStartTime = performance.now();
+    showNeedsAnchor = true;
     rockets = [];
     particles = [];
     flashes = [];
@@ -1352,19 +1354,14 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     const spread = Math.min(350, width * 0.35);
 
     scheduledEvents = [
-      // Phase 1: Sparkling 3D Countdown (3 -> 2 -> 1) + Ascending Fuse Rocket (bursts 0.1s after '1')
-      { time: 150, fired: false, fn: () => morphTextParticles(['3'], { isCountdown: true }) },
-      { time: 1150, fired: false, fn: () => morphTextParticles(['2'], { isCountdown: true }) },
-      {
-        time: 1450,
-        fired: false,
-        fn: () => launchRocket(0, -75, 0, 'grand', HANABI_PALETTES.gold, 54),
-      },
-      { time: 2150, fired: false, fn: () => morphTextParticles(['1'], { isCountdown: true }) },
+      // Phase 1: Sparkling 3D Countdown (3 -> 2 -> 1) with clear sky
+      { time: 100, fired: false, fn: () => morphTextParticles(['3'], { isCountdown: true }) },
+      { time: 1050, fired: false, fn: () => morphTextParticles(['2'], { isCountdown: true }) },
+      { time: 2000, fired: false, fn: () => morphTextParticles(['1'], { isCountdown: true }) },
 
-      // Phase 2: Clear '1' at 3150ms, then first grand burst explodes 0.1s later at 3250ms
+      // Phase 2: Clear '1' at 3000ms, then first grand burst explodes 0.1s later at 3100ms
       {
-        time: 3150,
+        time: 3000,
         fired: false,
         fn: () => {
           textMode = 'none';
@@ -1373,26 +1370,31 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         },
       },
       {
-        time: 3650,
+        time: 3100,
+        fired: false,
+        fn: () => spawnBurst(0, -75, 0, 'grand', HANABI_PALETTES.gold),
+      },
+      {
+        time: 3450,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.8, -85, -30, 'rainbowPeony', HANABI_PALETTES.crimson);
-          launchRocket(spread * 0.8, -90, -20, 'colorChange', HANABI_PALETTES.cyan);
+          launchRocket(-spread * 0.8, -85, -30, 'rainbowPeony', HANABI_PALETTES.crimson, 42);
+          launchRocket(spread * 0.8, -90, -20, 'colorChange', HANABI_PALETTES.cyan, 42);
         },
       },
       {
-        time: 4250,
+        time: 4000,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.4, -110, 20, 'crossette', HANABI_PALETTES.magenta);
-          launchRocket(spread * 0.4, -105, 10, 'crossette', HANABI_PALETTES.emerald);
-          launchRocket(0, -130, -40, 'rainbowPeony', HANABI_PALETTES.violet);
+          launchRocket(-spread * 0.4, -110, 20, 'crossette', HANABI_PALETTES.magenta, 42);
+          launchRocket(spread * 0.4, -105, 10, 'crossette', HANABI_PALETTES.emerald, 42);
+          launchRocket(0, -130, -40, 'rainbowPeony', HANABI_PALETTES.violet, 42);
         },
       },
 
       // Phase 3: Bold 3D Metallic + Glitter "Wishing You a Happy New Year 2027" (~0.4s post-countdown gap)
       {
-        time: 5250,
+        time: 4750,
         fired: false,
         fn: () => {
           morphTextParticles(['Wishing You a Happy New Year', options.getYear?.() ?? '2027'], {
@@ -1401,34 +1403,34 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         },
       },
       {
-        time: 5850,
+        time: 5250,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.9, -65, -70, 'colorChange', HANABI_PALETTES.amber);
-          launchRocket(spread * 0.9, -70, -70, 'rainbowPeony', HANABI_PALETTES.sapphire);
+          launchRocket(-spread * 0.9, -65, -70, 'colorChange', HANABI_PALETTES.amber, 44);
+          launchRocket(spread * 0.9, -70, -70, 'rainbowPeony', HANABI_PALETTES.sapphire, 44);
         },
       },
       {
-        time: 6950,
+        time: 6050,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.55, -125, -80, 'crossette', HANABI_PALETTES.magenta);
-          launchRocket(spread * 0.55, -125, -80, 'silverTip', HANABI_PALETTES.cyan);
+          launchRocket(-spread * 0.55, -125, -80, 'crossette', HANABI_PALETTES.magenta, 42);
+          launchRocket(spread * 0.55, -125, -80, 'silverTip', HANABI_PALETTES.cyan, 42);
         },
       },
       {
-        time: 8150,
+        time: 6850,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold);
-          launchRocket(0, -135, -90, 'rainbowPeony', HANABI_PALETTES.emerald);
-          launchRocket(spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold);
+          launchRocket(-spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold, 42);
+          launchRocket(0, -135, -90, 'rainbowPeony', HANABI_PALETTES.emerald, 42);
+          launchRocket(spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold, 42);
         },
       },
 
-      // Phase 4: Reveal BIG Interactive 3D Woven Envelope (0.8s gap after greeting finale)
+      // Phase 4: Reveal BIG Interactive 3D Woven Envelope quickly after greeting text settles
       {
-        time: 9650,
+        time: 7550,
         fired: false,
         fn: () => {
           options.onLetterReady?.();
@@ -1649,6 +1651,10 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     lastRender = now;
     const dt = Math.min(2.2, Math.max(0.15, deltaMs / STEP_MS));
     const trailScale = Math.min(2.4, Math.max(1, 1 / Math.max(0.42, dt)));
+    if (showNeedsAnchor) {
+      showStartTime = now;
+      showNeedsAnchor = false;
+    }
     const elapsed = now - showStartTime;
 
     // Trigger scheduled choreography events
@@ -1661,7 +1667,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     }
 
     // Rich multi-colored ambient fireworks continuously lighting the sky after the main show
-    if (elapsed > 10500 && now - lastAmbientBurst > 1450) {
+    if (elapsed > 8600 && now - lastAmbientBurst > 1450) {
       lastAmbientBurst = now;
       const spread = Math.min(370, width * 0.38);
       const burstCount = Math.random() > 0.42 ? 2 : 1;
