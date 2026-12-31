@@ -29,7 +29,7 @@ createRoot(document.getElementById('root')).render(React.createElement(App));`,
   ]);
 
   const script = bundle.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
-  await fs.writeFile(path.join(__dirname, 'hanabi-preview.html'), `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -42,7 +42,14 @@ createRoot(document.getElementById('root')).render(React.createElement(App));`,
   <script>${script}</script>
 </body>
 </html>
-`);
+`;
+
+  await Promise.all([
+    fs.writeFile(path.join(__dirname, 'hanabi-preview.html'), html),
+    fs
+      .mkdir(path.join(__dirname, 'dist'), { recursive: true })
+      .then(() => fs.writeFile(path.join(__dirname, 'dist', 'index.html'), html)),
+  ]);
 }
 
 buildPreview().catch((error) => {
