@@ -1,11 +1,73 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import aparnaPhoto from './assets/aparna.jpeg';
 
 const SHORELINE_RATIO = 0.76;
+const DEFAULT_RECIPIENT = 'Aparna';
+
+type IconProps = { className?: string };
+type LetterStage = 'hidden' | 'envelope' | 'opening' | 'reading' | 'swirling' | 'lantern';
+type WishStyle = React.CSSProperties & Record<`--${string}`, string | number>;
+type Position = { x: number; y: number; z: number };
+type Velocity = { vx: number; vy: number; vz: number };
+type ScreenPoint = { sx: number; sy: number };
+type BurstType = 'grand' | 'rainbowPeony' | 'colorChange' | 'crossette' | 'willow' | 'silverTip';
+type Palette = string[];
+type Rocket = Position & Velocity & {
+  tx: number;
+  ty: number;
+  tz: number;
+  age: number;
+  duration: number;
+  type: BurstType;
+  palette: Palette | null;
+  trail: ScreenPoint[];
+};
+type FireworkParticle = Position & Velocity & {
+  drag: number;
+  gravity: number;
+  life: number;
+  decay: number;
+  color: string;
+  altColor?: string;
+  splitPalette?: Palette;
+  size: number;
+  trail: ScreenPoint[];
+  maxTrail: number;
+  strobe: boolean;
+};
+type BurstFlash = Position & { radius: number; tint: ReturnType<typeof hexToRgb>; alpha: number };
+type Star = { x: number; y: number; r: number; alpha: number; phase: number; speed: number };
+type TextParticle = Position & {
+  tx: number;
+  ty: number;
+  tz: number;
+  driftAngle: number;
+  driftSpeed: number;
+  size: number;
+  phase: number;
+  goldTone: string;
+  alpha: number;
+};
+type FireworkControls = {
+  replayShow: () => void;
+  launchCelebrationVolley: () => void;
+  launchAtScreenPos: (x: number, y: number) => void;
+};
+type LetterProps = {
+  stage: Exclude<LetterStage, 'hidden'>;
+  onOpen: () => void;
+  onStageChange: (stage: LetterStage) => void;
+  onClose: () => void;
+  friendName: string;
+  senderName: string;
+  yearText: string;
+  wishMessage: string;
+};
 
 // ============================================================================
 // REACT 18-SAFE INLINE SVG ICON COMPONENTS (NO EXTERNAL ICON MISMATCHES)
 // ============================================================================
-const IconBase = ({ children, className = 'w-4 h-4' }) => (
+const IconBase = ({ children, className = 'w-4 h-4' }: React.PropsWithChildren<IconProps>) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
     viewBox="0 0 24 24"
@@ -21,7 +83,7 @@ const IconBase = ({ children, className = 'w-4 h-4' }) => (
   </svg>
 );
 
-const Volume2 = ({ className }) => (
+const Volume2 = ({ className }: IconProps) => (
   <IconBase className={className}>
     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
     <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
@@ -29,7 +91,7 @@ const Volume2 = ({ className }) => (
   </IconBase>
 );
 
-const VolumeX = ({ className }) => (
+const VolumeX = ({ className }: IconProps) => (
   <IconBase className={className}>
     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
     <line x1="22" y1="9" x2="16" y2="15" />
@@ -37,21 +99,21 @@ const VolumeX = ({ className }) => (
   </IconBase>
 );
 
-const RotateCcw = ({ className }) => (
+const RotateCcw = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
     <path d="M3 3v5h5" />
   </IconBase>
 );
 
-const Mail = ({ className }) => (
+const Mail = ({ className }: IconProps) => (
   <IconBase className={className}>
     <rect width="20" height="16" x="2" y="4" rx="2" />
     <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
   </IconBase>
 );
 
-const Sparkles = ({ className }) => (
+const Sparkles = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
     <path d="M20 3v4" />
@@ -61,51 +123,34 @@ const Sparkles = ({ className }) => (
   </IconBase>
 );
 
-const Settings2 = ({ className }) => (
-  <IconBase className={className}>
-    <path d="M20 7h-9" />
-    <path d="M14 17H5" />
-    <circle cx="17" cy="17" r="3" />
-    <circle cx="7" cy="7" r="3" />
-  </IconBase>
-);
-
-const Upload = ({ className }) => (
-  <IconBase className={className}>
-    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-    <polyline points="17 8 12 3 7 8" />
-    <line x1="12" y1="3" x2="12" y2="15" />
-  </IconBase>
-);
-
-const X = ({ className }) => (
+const X = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="M18 6 6 18" />
     <path d="m6 6 12 12" />
   </IconBase>
 );
 
-const Camera = ({ className }) => (
+const Camera = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" />
     <circle cx="12" cy="13" r="3" />
   </IconBase>
 );
 
-const Play = ({ className }) => (
+const Play = ({ className }: IconProps) => (
   <IconBase className={className}>
     <polygon points="6 3 20 12 6 21 6 3" />
   </IconBase>
 );
 
-const Pause = ({ className }) => (
+const Pause = ({ className }: IconProps) => (
   <IconBase className={className}>
     <rect x="6" y="4" width="4" height="16" rx="1" />
     <rect x="14" y="4" width="4" height="16" rx="1" />
   </IconBase>
 );
 
-const PartyPopper = ({ className }) => (
+const PartyPopper = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="M5.8 11.3 2 22l10.7-3.79" />
     <path d="M4 3h.01" />
@@ -119,13 +164,13 @@ const PartyPopper = ({ className }) => (
   </IconBase>
 );
 
-const Flame = ({ className }) => (
+const Flame = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z" />
   </IconBase>
 );
 
-const ArrowLeft = ({ className }) => (
+const ArrowLeft = ({ className }: IconProps) => (
   <IconBase className={className}>
     <path d="m12 19-7-7 7-7" />
     <path d="M19 12H5" />
@@ -158,8 +203,10 @@ const SATELLITE_COLORS = [
   HANABI_PALETTES.gold,
 ];
 
+const FIREWORK_PARTICLE_LIMIT = 740;
+
 // Safe Hex-to-RGB helper for real-time dynamic sky & building lighting
-function hexToRgb(hex) {
+function hexToRgb(hex: string) {
   if (typeof hex !== 'string') return { r: 255, g: 215, b: 120 };
   const clean = hex.replace('#', '');
   const full =
@@ -178,55 +225,17 @@ function hexToRgb(hex) {
   };
 }
 
-// Elegant Midnight-Navy & Champagne-Gold Default Portrait SVG (replaced when user uploads a photo)
-const DEFAULT_FRIEND_AVATAR = `data:image/svg+xml;utf8,${encodeURIComponent(
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
-    <defs>
-      <radialGradient id="bg" cx="50%" cy="38%" r="65%">
-        <stop offset="0%" stop-color="#2c4482"/>
-        <stop offset="55%" stop-color="#111d42"/>
-        <stop offset="100%" stop-color="#060b1d"/>
-      </radialGradient>
-      <radialGradient id="aura" cx="50%" cy="42%" r="42%">
-        <stop offset="0%" stop-color="#ffe694" stop-opacity="0.72"/>
-        <stop offset="50%" stop-color="#f5a623" stop-opacity="0.22"/>
-        <stop offset="100%" stop-color="#f5a623" stop-opacity="0"/>
-      </radialGradient>
-      <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#fff6d1"/>
-        <stop offset="50%" stop-color="#ffd257"/>
-        <stop offset="100%" stop-color="#d98a16"/>
-      </linearGradient>
-    </defs>
-    <rect width="400" height="400" fill="url(#bg)"/>
-    <circle cx="200" cy="175" r="140" fill="url(#aura)"/>
-    <g fill="#fff4c4" opacity="0.85">
-      <circle cx="72" cy="78" r="2.2"/>
-      <circle cx="328" cy="92" r="2.6"/>
-      <circle cx="110" cy="138" r="1.6"/>
-      <circle cx="298" cy="155" r="1.8"/>
-      <circle cx="88" cy="252" r="1.8"/>
-      <circle cx="322" cy="242" r="2.2"/>
-      <path d="M200 44 L204 58 L218 62 L204 66 L200 80 L196 66 L182 62 L196 58 Z"/>
-    </g>
-    <circle cx="200" cy="154" r="46" fill="url(#gold)" opacity="0.92"/>
-    <path d="M112 316 C116 246 154 218 200 218 C246 218 284 246 288 316 Z" fill="url(#gold)" opacity="0.88"/>
-    <text x="200" y="362" text-anchor="middle" fill="#ffe9a6" font-family="Georgia, serif" font-style="italic" font-size="18" opacity="0.88">Upload Friend's Photo</text>
-  </svg>`
-)}`;
-
 // ============================================================================
 // SYNTHESIZED WEB AUDIO HANABI FIREWORKS SOUND ENGINE
 // ============================================================================
 class HanabiAudioEngine {
-  constructor() {
-    this.ctx = null;
-    this.enabled = false;
-  }
+  private ctx: AudioContext | null = null;
+  private enabled = false;
 
   ensureContext() {
     if (!this.ctx && typeof window !== 'undefined') {
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      const browser = window as Window & { webkitAudioContext?: typeof AudioContext };
+      const AudioCtx = window.AudioContext || browser.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
       }
@@ -236,7 +245,7 @@ class HanabiAudioEngine {
     }
   }
 
-  setEnabled(flag) {
+  setEnabled(flag: boolean) {
     this.enabled = Boolean(flag);
     if (this.enabled) {
       this.ensureContext();
@@ -348,142 +357,593 @@ class HanabiAudioEngine {
   }
 }
 
-// ============================================================================
-// UNIFIED SEAMLESS 3D LETTER EXPERIENCE (EXACT VIDEO CHOREOGRAPHY IN GOLD & NAVY)
-// Stages: envelope (particle assembly) -> opening (3D flap + card rise + envelope tilt-away)
-//      -> reading (BIG illuminated photo + line-by-line script letter)
-//      -> swirling (actual words & gold fibers whirl in a 3D tornado vortex)
-//      -> lantern (woven 3D golden sky lantern with friend's photo + rising fleet)
-// ============================================================================
-function CinematicLetter3DExperience({
-  stage, onOpen, onStageChange, onClose, onOpenCustomize, onUploadPhotoClick,
-  friendPhoto, friendName, senderName, yearText, wishMessage,
-}) {
-  useEffect(() => {
-    const durations = { opening: 2600, swirling: 2400 };
-    const nextStage = { opening: 'reading', swirling: 'lantern' };
-    if (!durations[stage]) return;
-    const timer = setTimeout(() => onStageChange(nextStage[stage]), durations[stage]);
-    return () => clearTimeout(timer);
-  }, [stage, onStageChange]);
+const WISH_PETAL_COUNT = 21;
+const WISH_LANTERNS = [
+  [8, 37, 0.34, 0.16], [19, 79, 0.43, 1.1], [31, 54, 0.26, 0.75],
+  [68, 67, 0.36, 0.5], [80, 49, 0.48, 0.2], [93, 78, 0.3, 1.35],
+];
 
+let wishWeaveTexture = '';
+
+function makeWishWeave() {
+  if (wishWeaveTexture) return wishWeaveTexture;
+  const canvas = document.createElement('canvas');
+  canvas.width = 650;
+  canvas.height = 400;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  for (let pass = 0; pass < 3; pass++) {
+    ctx.strokeStyle = ['#ff89bb77', '#fbd1d268', '#ffc5905c'][pass];
+    ctx.lineWidth = [0.85, 0.55, 0.65][pass];
+    ctx.beginPath();
+    for (let index = 0; index < 540; index++) {
+      const x = Math.random() * canvas.width;
+      const y = Math.random() * canvas.height;
+      const length = 20 + Math.random() * 210;
+      const slant = (Math.random() - 0.5) * 10;
+      ctx.moveTo(x, y);
+      if (index % 3 === 0) ctx.lineTo(x + slant, y + length);
+      else ctx.lineTo(x + length, y + slant);
+    }
+    ctx.stroke();
+  }
+  wishWeaveTexture = 'url("' + canvas.toDataURL() + '")';
+  return wishWeaveTexture;
+}
+
+function WishThreads({ mode, words = [] }: { mode: 'weave' | 'vortex'; words?: string[] }) {
+  const threadCanvas = useRef<HTMLCanvasElement>(null);
+  const isVortex = mode === 'vortex';
+  const wordsRef = useRef(words);
+  wordsRef.current = words;
+
+  useEffect(() => {
+    const canvas = threadCanvas.current;
+    const drawingContext = canvas?.getContext('2d');
+    if (!drawingContext || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const ctx = drawingContext;
+
+    // A bounded surface and two batched strokes keep the short effects inexpensive.
+    const width = 660;
+    const height = 490;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    const fibers = Array.from({ length: 228 }, (_, index) => {
+      const angle = Math.random() * Math.PI * 2;
+      return {
+        x: (Math.random() - 0.5) * 393,
+        y: (Math.random() - 0.5) * 237,
+        angle,
+        length: 16 + Math.random() * 78,
+        distance: 240 + Math.random() * 260,
+        delay: Math.random() * 0.25,
+        vertical: index % 3 === 0,
+      };
+    });
+    const labels = wordsRef.current;
+    const duration = isVortex ? 2850 : 1450;
+    const start = performance.now();
+    let frameId = 0;
+    let lastFrame = 0;
+
+    function draw(now: number) {
+      const progress = Math.min(1, (now - start) / duration);
+      if (progress < 1) frameId = requestAnimationFrame(draw);
+      if (now - lastFrame < 31 && progress < 1) return;
+      lastFrame = now;
+      ctx.clearRect(0, 0, width, height);
+      const glow = isVortex
+        ? Math.sin(Math.PI * progress) ** 0.75
+        : Math.min(1, progress * 7) * (1 - progress);
+
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.beginPath();
+        ctx.lineWidth = pass === 0 ? 0.85 : 1.3;
+        ctx.strokeStyle = pass === 0 ? '#f375b6' : '#ffd39b';
+        ctx.globalAlpha = glow * (pass === 0 ? 0.8 : 0.68);
+        for (let i = pass; i < fibers.length; i += 2) {
+          const fiber = fibers[i];
+          let x, y, dx, dy;
+          if (isVortex) {
+            const orbit = fiber.angle + progress * (12 + fiber.y / 42);
+            const radius = (118 + Math.abs(fiber.x) * 0.58) * (1 - progress * 0.65);
+            x = centerX + Math.cos(orbit) * radius;
+            y = centerY + fiber.y * (1 - progress * 0.63) + Math.sin(orbit) * 32 - progress * 39;
+            dx = Math.sin(orbit) * fiber.length;
+            dy = -Math.cos(orbit) * fiber.length * 0.22;
+          } else {
+            const travel = Math.max(0, progress - fiber.delay) / (1 - fiber.delay);
+            const remaining = (1 - travel) ** 3;
+            x = centerX + fiber.x + Math.cos(fiber.angle) * fiber.distance * remaining;
+            y = centerY + fiber.y + Math.sin(fiber.angle) * fiber.distance * remaining;
+            const direction = fiber.angle * remaining + (fiber.vertical ? Math.PI / 2 : 0);
+            dx = Math.cos(direction) * fiber.length;
+            dy = Math.sin(direction) * fiber.length;
+          }
+          ctx.moveTo(x - dx / 2, y - dy / 2);
+          ctx.lineTo(x + dx / 2, y + dy / 2);
+        }
+        ctx.stroke();
+      }
+
+      if (isVortex) {
+        ctx.font = 'italic 18px Georgia';
+        ctx.fillStyle = '#ffdfb2';
+        ctx.globalAlpha = glow * 0.88;
+        labels.forEach((word, index) => {
+          const orbit = index * 2.4 + progress * 13;
+          const radius = 185 * (1 - progress * 0.72);
+          ctx.fillText(word, centerX + Math.cos(orbit) * radius,
+            centerY + Math.sin(orbit) * 43 + (index - labels.length / 2) * 13 * (1 - progress) - progress * 50);
+        });
+      }
+    }
+    frameId = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frameId);
+  }, [isVortex]);
+
+  return <canvas ref={threadCanvas} className={isVortex ? 'wish-vortex' : 'wish-assembly'}
+    width={660} height={490} aria-hidden="true" />;
+}
+
+function CinematicLetter3DExperience({
+  stage, onOpen, onStageChange, onClose,
+  friendName, senderName, yearText, wishMessage,
+}: LetterProps) {
+  const envelopeRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const lanternHeadingRef = useRef<HTMLHeadingElement>(null);
+  const recipient = friendName.trim() || DEFAULT_RECIPIENT;
+  const recipientName = recipient.charAt(0).toUpperCase() + recipient.slice(1);
   const closed = stage === 'envelope';
   const opening = stage === 'opening';
+  const reading = stage === 'reading';
   const swirling = stage === 'swirling';
-  const lantern = stage === 'lantern';
-  const hasPhoto = friendPhoto !== DEFAULT_FRIEND_AVATAR;
+
+  useEffect(() => {
+    if (closed) envelopeRef.current?.style.setProperty('--wish-weave', makeWishWeave());
+  }, [closed]);
+
+  useEffect(() => {
+    if (reading) closeRef.current?.focus({ preventScroll: true });
+    if (stage === 'lantern') lanternHeadingRef.current?.focus({ preventScroll: true });
+    if (!opening && !swirling) return;
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const duration = opening ? 3500 : 2850;
+    const timer = window.setTimeout(
+      () => onStageChange(opening ? 'reading' : 'lantern'),
+      reducedMotion ? 0 : duration,
+    );
+    return () => window.clearTimeout(timer);
+  }, [opening, reading, stage, swirling, onStageChange]);
+
+  const paragraphs = wishMessage.split(/\n\s*\n/);
+  const fragments = wishMessage.match(/[\p{L}’'-]{4,}/gu) || [];
+  const wordStride = Math.max(1, Math.floor(fragments.length / 12));
+  const swirlingWords = fragments.filter((_, index) => index % wordStride === 0).slice(0, 12);
 
   return (
-    <div className={'wish-experience stage-' + stage}>
+    <div className={'wish-experience stage-' + stage} onKeyDown={(event) => {
+      if (event.key === 'Escape') onClose();
+    }}>
       <style>{`
-        .wish-experience{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:82px 20px 28px;perspective:1200px;pointer-events:none}
-        .stage-reading,.stage-swirling,.stage-lantern{pointer-events:auto;background:rgba(3,9,23,.8);overflow:auto}
-        .wish-envelope{position:absolute;left:50%;top:48%;width:min(620px,88vw);aspect-ratio:1.65;transform:translate(-50%,-36%);perspective:1200px}
-        .wish-envelope-back{position:absolute;inset:0;border:1px solid #d7b671;border-radius:8px;background:linear-gradient(130deg,#263b54,#0b192c);box-shadow:0 20px 60px #0008}
-        .wish-envelope-front{position:absolute;inset:0;z-index:3;clip-path:polygon(0 0,50% 55%,100% 0,100% 100%,0 100%);background:linear-gradient(135deg,#34475d,#14243c 55%,#293b52);border:1px solid #d7b671;border-radius:7px}
-        .wish-flap{position:absolute;inset:0 0 auto;height:60%;z-index:5;transform-origin:top;backface-visibility:visible;clip-path:polygon(0 0,100% 0,50% 100%);background:linear-gradient(160deg,#536078,#243951);border-top:1px solid #f0d398}
-        .wish-weave{position:absolute;inset:0;opacity:.18;background:repeating-linear-gradient(0deg,transparent 0 14px,#ebc983 15px,transparent 16px),repeating-linear-gradient(90deg,transparent 0 21px,#e9c77e 22px,transparent 23px);border-radius:inherit}
-        .wish-seal{position:absolute;left:50%;top:53%;z-index:6;transform:translate(-50%,-50%);width:70px;height:70px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 25%,#ffe7b0,#b98a3c);box-shadow:0 3px 12px #0005,inset 0 0 0 5px #d4ab68;color:#62441f;font:36px Georgia}
-        .wish-address{position:absolute;bottom:9%;left:0;right:0;z-index:4;text-align:center;color:#f4e4bf;font:clamp(24px,3vw,36px) 'Great Vibes',Georgia,serif}
-        .wish-open{position:absolute;inset:0;z-index:8;pointer-events:auto;border-radius:8px;cursor:pointer}
-        .wish-open:focus-visible{outline:3px solid #ffe0a0;outline-offset:8px}
-        .wish-prompt{position:absolute;top:calc(48% + min(24vw,250px));color:#f0dbb1;font:12px system-ui;letter-spacing:.16em}
-        .wish-rising-card{position:absolute;inset:12% 9%;z-index:2;background:linear-gradient(135deg,#f9efd8,#dbc49a);border-radius:4px;display:grid;place-items:center;color:#6c512c;font:clamp(28px,5vw,48px) 'Great Vibes',Georgia;opacity:0}
-        .stage-opening .wish-flap{animation:flap-open .85s ease forwards}
-        .stage-opening .wish-seal{animation:seal-release .55s ease forwards}
-        .stage-opening .wish-rising-card{animation:card-lift 2.6s ease forwards}
-        .stage-opening .wish-envelope-front,.stage-opening .wish-envelope-back,.stage-opening .wish-address{animation:envelope-away 2.6s ease forwards}
-        .wish-paper{position:relative;pointer-events:auto;width:min(780px,100%);margin:auto;border:1px solid #c7a467;border-radius:10px;padding:38px clamp(24px,5vw,64px);background:linear-gradient(135deg,#172c44,#0b172b 65%,#1d2c42);color:#f5ead3;box-shadow:0 24px 80px #0008,inset 0 0 0 7px #d3b77a15;animation:paper-forward 1s ease both}
-        .wish-paper h2{font:clamp(32px,5vw,48px) 'Great Vibes',Georgia;margin:16px 0 24px;color:#f4d593}
-        .wish-eyebrow{font:11px system-ui;letter-spacing:.22em;color:#dac28f;text-transform:uppercase}
-        .wish-copy{font:clamp(18px,2vw,22px)/1.8 Georgia;margin:0 0 20px;white-space:pre-wrap;overflow-wrap:anywhere;animation:words-appear .9s ease both}
-        .wish-signature{margin-top:25px;padding-top:18px;border-top:1px solid #c7a46755;font:24px/1.5 'Great Vibes',Georgia;color:#f4d593}
-        .wish-photo{display:block;width:100%;max-height:280px;object-fit:cover;border-radius:5px;margin:20px 0;border:1px solid #c7a46766}
-        .wish-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px;pointer-events:auto}
-        .wish-actions button{padding:10px 17px;border:1px solid #b99c65;border-radius:24px;font:13px system-ui;color:#f3dfb4;background:#16263b;cursor:pointer}
-        .wish-actions .wish-primary{background:#e9ca8b;color:#243044}
-        .wish-close{position:absolute;right:18px;top:12px;color:#eddbb5;font:28px Georgia;cursor:pointer}
-        .stage-swirling .wish-paper{animation:paper-unravel 2.4s ease forwards;pointer-events:none}
-        .wish-vortex{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;overflow:hidden}
-        .wish-thread{position:absolute;width:min(580px,80vw);height:16px;border-top:2px solid #e9c47c;border-radius:50%;opacity:0;animation:thread-swirl 2.4s ease both;animation-delay:calc(var(--i) * 18ms)}
-        .wish-lantern-scene{text-align:center;pointer-events:auto;align-self:center;color:#f5dfb3}
-        .wish-lantern{position:relative;margin:40px auto;width:min(300px,60vw);height:370px;border-radius:42% 42% 22% 22%;overflow:hidden;background:repeating-linear-gradient(90deg,transparent 0 35px,#f4d79840 36px,transparent 38px),linear-gradient(#ad623d,#e1a24b 65%,#fff0a1);box-shadow:0 0 65px #e4a94b55;animation:lantern-rise 2s ease both,lantern-float 5s 2s ease-in-out infinite}
-        .wish-lantern img{width:80%;height:60%;object-fit:cover;margin:60px auto 0;border-radius:25%;mix-blend-mode:luminosity;opacity:.8}
-        .wish-lantern:after{content:'';position:absolute;bottom:0;left:18%;right:18%;height:22px;border-radius:50%;background:#fff4be;box-shadow:0 0 35px #ffdd73}
-        .wish-lantern-message{padding:140px 28px 0;font:32px 'Great Vibes',Georgia;color:#633d24}
-        .wish-lantern-scene h2{font:36px 'Great Vibes',Georgia}
-        @keyframes flap-open{to{transform:rotateX(180deg);z-index:1}}
-        @keyframes seal-release{to{opacity:0;transform:translate(-50%,-50%) scale(1.6)}}
-        @keyframes card-lift{0%,22%{opacity:0;transform:translateY(0)}35%{opacity:1}70%{opacity:1;transform:translateY(-65%) rotateX(-12deg)}100%{opacity:0;transform:translateY(-85%) rotateX(0) scale(1.3)}}
-        @keyframes envelope-away{0%,50%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(90px) rotateX(45deg)}}
-        @keyframes paper-forward{from{opacity:0;transform:translateY(30px) rotateX(10deg) scale(.88)}to{opacity:1;transform:none}}
-        @keyframes words-appear{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-        @keyframes paper-unravel{0%{opacity:1;transform:none}65%{opacity:.25;transform:scale(.7) rotateY(20deg)}100%{opacity:0;transform:scale(.25) translateY(-100px)}}
-        @keyframes thread-swirl{0%{opacity:0;transform:translateY(calc(var(--i) * 9px - 130px)) rotateY(0) scale(1)}25%{opacity:.8}100%{opacity:0;transform:translateY(-80px) rotateY(650deg) scale(.25)}}
-        @keyframes lantern-rise{from{opacity:0;transform:translateY(130px) scale(.55)}to{opacity:1;transform:none}}
-        @keyframes lantern-float{50%{transform:translateY(-18px) rotate(2deg)}}
-        @media(max-width:540px){.wish-experience{padding:80px 14px 24px}.wish-paper{padding:30px 24px}.wish-copy{font-size:18px}.wish-seal{width:52px;height:52px;font-size:28px}.wish-lantern{height:300px}}
-        @media(prefers-reduced-motion:reduce){.wish-experience *{animation-duration:.01ms!important;animation-iteration-count:1!important}}
+        .wish-experience {
+          --rose: #f7a0c7;
+          --gold: #f9dca5;
+          --cover-width: min(680px, calc(100% - 32px), 93dvh);
+          --cover-bottom: calc(24% + max(38px, 5dvh));
+          position: fixed; inset: 0; z-index: 30;
+          display: grid;
+          padding: max(76px, calc(env(safe-area-inset-top) + 62px)) clamp(14px, 4vw, 44px)
+            max(24px, calc(env(safe-area-inset-bottom) + 16px));
+          pointer-events: none; color: #fff0e9; isolation: isolate;
+        }
+        .wish-experience::before {
+          content: ''; position: fixed; inset: 0; z-index: -1;
+          background: radial-gradient(ellipse at 50% 49%, #452045bc, #0b091bd9 72%, #070715eb);
+          opacity: .46; transition: opacity .8s;
+        }
+        .stage-opening::before { opacity: .74; }
+        .stage-reading::before, .stage-swirling::before, .stage-lantern::before { opacity: .94; }
+        .stage-reading, .stage-lantern { overflow: auto; overscroll-behavior: contain; pointer-events: auto; }
+        .wish-envelope {
+          position: absolute; left: 50%; bottom: var(--cover-bottom);
+          width: var(--cover-width); aspect-ratio: 1.64; transform: translateX(-50%);
+          perspective: 1100px; transition: bottom .75s ease, transform .75s ease;
+        }
+        .stage-opening .wish-envelope { bottom: 22%; transform: translateX(-50%) scale(.94); }
+        .wish-envelope-shell { position: absolute; inset: 0; animation: wish-weave-in 1.45s ease both; }
+        .wish-envelope-base, .wish-pocket, .wish-flap {
+          position: absolute; inset: 0;
+          background-image: var(--wish-weave, none), radial-gradient(ellipse at 50% 40%, #a94275, #2b173f 87%);
+          background-size: cover;
+        }
+        .wish-envelope-base {
+          border: 1px solid #ffafda; border-radius: 5px;
+          box-shadow: 0 0 24px #f77cb07d, 0 20px 80px #110a1fd0, inset 0 0 38px #d05a9277;
+        }
+        .wish-pocket {
+          z-index: 4; inset: 1px; clip-path: polygon(0 0, 50% 57%, 100% 0, 100% 100%, 0 100%);
+          border-bottom: 1px solid #f2a4c5; border-radius: 4px;
+        }
+        .wish-fold {
+          position: absolute; inset: 0; z-index: 5;
+          background: linear-gradient(33deg, transparent 49.8%, #ffb1d1c9 50%, transparent 50.2%) bottom left / 51% 48% no-repeat,
+            linear-gradient(-33deg, transparent 49.8%, #ffb1d1c9 50%, transparent 50.2%) bottom right / 51% 48% no-repeat;
+          pointer-events: none;
+        }
+        .wish-flap {
+          z-index: 6; bottom: auto; height: 61%; transform-origin: top;
+          clip-path: polygon(0 0, 100% 0, 50% 100%);
+          border-top: 1px solid #ffcae4; filter: brightness(1.28);
+        }
+        .wish-flap::after { content: ''; position: absolute; inset: 0; border: 1px solid #ffedcf; }
+        .wish-rose {
+          position: absolute; z-index: 7; top: 56%; left: 50%; transform: translate(-50%, -50%);
+          width: clamp(55px, 13%, 94px); aspect-ratio: 1; border-radius: 50%;
+          background: radial-gradient(circle, #f67a99 4%, #b82c64 43%, #601839 73%, transparent 74%);
+          filter: drop-shadow(0 0 15px #ff76ab9c);
+        }
+        .wish-petal {
+          position: absolute; inset: 50% 39% 12%; border-radius: 50% 30% 62% 40%;
+          transform-origin: 50% 0;
+          transform: rotate(var(--petal-angle)) scale(var(--petal-size));
+          background: linear-gradient(130deg, #531439 6%, #c94476 48%, #ff9fb3 80%, #92224d 100%);
+          box-shadow: inset 0 0 1px #fbc39e;
+        }
+        .wish-cover-name {
+          position: absolute; z-index: 5; bottom: 10%; width: 100%; padding: 0 16px;
+          text-align: center; font: clamp(25px, 4vw, 45px)/1.15 'Great Vibes', Georgia, serif;
+          text-shadow: 0 0 10px #6b1948; overflow-wrap: anywhere;
+        }
+        .wish-open {
+          position: absolute; z-index: 8; inset: 0; border-radius: 6px;
+          pointer-events: auto; cursor: pointer;
+        }
+        .wish-open:focus-visible { outline: 2px solid var(--gold); outline-offset: 6px; }
+        .wish-open-label {
+          position: absolute; top: calc(100% + 16px); left: 0; right: 0;
+          color: var(--gold); font: 600 12px/1.4 Inter, system-ui, sans-serif;
+          letter-spacing: .14em; text-transform: uppercase;
+        }
+        .wish-assembly, .wish-vortex {
+          position: absolute; pointer-events: none; object-fit: fill;
+        }
+        .wish-assembly { width: 166%; height: 200%; max-width: none; left: -33%; top: -50%; z-index: 9; }
+        .wish-vortex { width: min(700px, 113vw); height: auto; left: 50%; top: 47%; transform: translate(-50%, -50%); z-index: 12; }
+        .wish-keepsake {
+          position: absolute; left: 10%; right: 10%; top: 5%; bottom: 5%; z-index: 3;
+          opacity: 0; display: grid; grid-template-rows: auto minmax(0, 1fr);
+          justify-items: center; row-gap: 5px; padding: clamp(7px, 1.6vw, 16px);
+          background: linear-gradient(130deg, #733b60, #261931);
+          border: 1px solid var(--gold); border-radius: 5px;
+          font: clamp(21px, 4.25vw, 47px)/1.18 'Great Vibes', Georgia, serif;
+          color: var(--gold); overflow: hidden;
+        }
+        .wish-keepsake-title { text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+        .wish-keepsake img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+        .stage-opening .wish-flap { animation: wish-flip 1.06s .22s ease-in-out both; }
+        .stage-opening .wish-rose { animation: wish-seal-release .72s ease both; }
+        .stage-opening .wish-petal { animation: wish-petal-release .72s ease-out both; }
+        .stage-opening .wish-pocket, .stage-opening .wish-envelope-base,
+        .stage-opening .wish-fold, .stage-opening .wish-cover-name { animation: wish-pocket-away 3.5s ease both; }
+        .stage-opening .wish-keepsake { animation: wish-card-lift 3.5s cubic-bezier(.22,.68,.28,1) both; }
+        .wish-paper {
+          width: min(740px, 100%); align-self: center; justify-self: center; position: relative;
+          isolation: isolate; padding: 42px clamp(28px, 6vw, 66px) 38px;
+          border: 1px solid #b18967; border-radius: 16px;
+          background:
+            radial-gradient(ellipse at 50% -12%, #754450a6, transparent 46%),
+            repeating-linear-gradient(128deg, #f0bfac09 0 1px, transparent 1px 5px),
+            linear-gradient(155deg, #3d2339, #261a31 39%, #151327 100%);
+          box-shadow: 0 26px 90px #060411c9, 0 0 32px #d985ab20, inset 0 0 0 5px #160e2166;
+          animation: wish-paper-turn .95s cubic-bezier(.18,.72,.26,1) both;
+        }
+        .wish-paper::before {
+          content: ''; position: absolute; inset: 9px; z-index: -1;
+          border: 1px solid #edc89346; border-radius: 10px; pointer-events: none;
+          background:
+            radial-gradient(circle, #f6d398 0 1.5px, transparent 2.5px) top 5px left 5px / 8px 8px no-repeat,
+            radial-gradient(circle, #f6d398 0 1.5px, transparent 2.5px) top 5px right 5px / 8px 8px no-repeat,
+            radial-gradient(circle, #f6d398 0 1.5px, transparent 2.5px) bottom 5px left 5px / 8px 8px no-repeat,
+            radial-gradient(circle, #f6d398 0 1.5px, transparent 2.5px) bottom 5px right 5px / 8px 8px no-repeat;
+        }
+        .wish-letter-heading { display: grid; justify-items: center; text-align: center; }
+        .wish-crest {
+          display: grid; place-items: center; position: relative;
+          width: 53px; height: 53px; margin-bottom: 13px;
+          border: 1px solid #ecc68e; border-radius: 50%; color: #ffe3ab;
+          background: radial-gradient(circle at 35% 22%, #a77374, #5b304f 55%, #2a1736);
+          box-shadow: 0 0 18px #f3ac9a28, inset 0 0 0 3px #4d284b, inset 0 0 0 4px #efc69485;
+          font: 27px/1 Georgia, serif; text-shadow: 0 0 10px #ffc9806b;
+        }
+        .wish-crest::before, .wish-crest::after {
+          content: ''; position: absolute; top: 50%; width: clamp(32px, 12vw, 99px); height: 1px;
+        }
+        .wish-crest::before { right: calc(100% + 12px); background: linear-gradient(90deg, transparent, #f3ca9a9c); }
+        .wish-crest::after { left: calc(100% + 12px); background: linear-gradient(90deg, #f3ca9a9c, transparent); }
+        .wish-paper-header {
+          color: #f7bece; font: 600 10px/1.5 Inter, system-ui, sans-serif;
+          letter-spacing: .28em; text-transform: uppercase;
+        }
+        .wish-photo {
+          display: block; width: auto; height: auto; max-width: 100%; max-height: min(430px, 48dvh);
+          object-fit: contain; border-radius: 4px; border: 1px solid #f2b8cd80; margin: 19px auto 22px;
+        }
+        .wish-salutation, .wish-lantern-heading {
+          color: var(--gold); font: clamp(35px, 6vw, 54px)/1.14 'Great Vibes', Georgia, serif;
+          margin: 20px 0;
+        }
+        .wish-salutation .wish-heart { font-family: system-ui, sans-serif; font-size: .61em; vertical-align: .12em; }
+        .wish-letter-heading .wish-salutation {
+          margin: 10px 0 22px; max-width: 100%; overflow-wrap: anywhere;
+          color: #ffe3ac; text-shadow: 0 1px 12px #f4b98735;
+        }
+        .wish-message {
+          position: relative; max-width: 58ch; margin-inline: auto; padding: 19px clamp(14px, 3vw, 28px);
+          border-block: 1px solid #ecc29036; text-align: left;
+          background: linear-gradient(90deg, transparent, #170f2373 14% 86%, transparent);
+        }
+        .wish-paragraph {
+          font: clamp(16px, 1.75vw, 19px)/1.65 Georgia, serif; margin: 0 0 14px;
+          white-space: pre-wrap; overflow-wrap: anywhere;
+          animation: wish-ink .9s ease both; animation-delay: var(--ink-delay);
+        }
+        .wish-paragraph:last-child { margin-bottom: 0; }
+        .wish-paragraph:first-child::first-letter {
+          float: left; margin: .04em .17em 0 0;
+          font: 2.7em/.83 Georgia, serif; color: #f5ce93;
+        }
+        .wish-signature {
+          color: #f6d6b0; margin-top: 18px;
+          font: 25px/1.28 'Great Vibes', Georgia, serif; animation: wish-ink .9s ease both;
+          animation-delay: var(--ink-delay);
+        }
+        .wish-sender { display: block; margin-top: 3px; color: #ffe3a8; font-size: 37px; }
+        .wish-letter-footer { text-align: center; }
+        .wish-letter-footer .wish-actions { justify-content: center; margin-top: 18px; }
+        .wish-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 24px; }
+        .wish-actions button {
+          padding: 10px 15px; border-radius: 22px; border: 1px solid #f4c2d075;
+          color: #ffe8ed; background: #fff1; cursor: pointer; font: 500 13px Inter, system-ui, sans-serif;
+        }
+        .wish-actions .wish-release {
+          background: linear-gradient(125deg, #f9e1ac 4%, #e2ad74 55%, #f1d39e 100%);
+          border-color: #f5dca8; color: #2f1b25; font-weight: 700;
+          box-shadow: 0 4px 16px #ecb78336, inset 0 1px 0 #fff2cd;
+        }
+        .wish-actions button:hover { border-color: #ffe2aa; filter: brightness(1.1); }
+        .wish-actions button:focus-visible, .wish-close:focus-visible { outline: 2px solid #f9dca5; outline-offset: 3px; }
+        .wish-close {
+          position: absolute; right: 12px; top: 11px; display: grid; place-items: center;
+          width: 40px; height: 40px; border-radius: 50%; background: #fff1;
+          font: 24px/1 Georgia, serif; color: var(--gold); cursor: pointer;
+        }
+        .stage-swirling .wish-paper { animation: wish-unravel 2.1s ease both; }
+        .stage-swirling .wish-paper .wish-paragraph, .stage-swirling .wish-paper .wish-signature { animation: none; }
+        .wish-lantern-scene {
+          position: relative; align-self: center; justify-self: stretch; text-align: center;
+          display: grid; justify-items: center; min-height: 420px;
+        }
+        .wish-lantern {
+          position: relative; overflow: hidden; isolation: isolate;
+          width: min(410px, 79vw, max(280px, 62dvh)); aspect-ratio: 0.85;
+          border-radius: 46% 46% 31% 31% / 34% 34% 46% 46%;
+          background: repeating-linear-gradient(93deg, transparent 0 18px, #9d336b49 19px 20px),
+            repeating-linear-gradient(0deg, transparent 0 13px, #ffd5a449 14px 15px),
+            radial-gradient(ellipse at 50% 93%, #fff3be, #efa465 48%, #ba5b85 79%, #58264a 100%);
+          box-shadow: 0 8px 62px #ef976b8c, inset 0 -12px 22px #fff0be88;
+          color: #572846; display: grid; place-items: center;
+          animation: wish-rise 2.7s cubic-bezier(.17,.56,.25,1) both;
+        }
+        .wish-lantern-portrait {
+          position: absolute; inset: 12% 10% 14%;
+          display: flex; align-items: center; justify-content: center;
+        }
+        .wish-lantern-portrait img {
+          display: block; width: auto; height: auto; max-width: 100%; max-height: 100%;
+          object-fit: contain; filter: sepia(.12) saturate(.94); opacity: .94;
+          mask-image: linear-gradient(90deg, transparent, #000 13% 87%, transparent),
+            linear-gradient(180deg, transparent, #000 10% 83%, transparent);
+          mask-composite: intersect;
+        }
+        .wish-lantern-portrait::after {
+          content: ''; position: absolute; inset: -16% -13%; pointer-events: none;
+          background:
+            repeating-linear-gradient(93deg, transparent 0 18px, #64334d31 19px 20px),
+            linear-gradient(0deg, #fff0aaca 5%, transparent 38% 72%, #ef90a558);
+        }
+        .wish-lantern::after {
+          position: absolute; content: ''; height: 5%; bottom: 3%; left: 24%; right: 24%;
+          border-radius: 50%; background: #fff7c3; box-shadow: 0 0 20px #fff3bd;
+        }
+        .wish-lantern-fleet { position: absolute; inset: -5% 0 0; pointer-events: none; overflow: hidden; }
+        .wish-lantern-fleet .wish-lantern {
+          position: absolute; width: calc(140px * var(--scale)); left: var(--x); top: var(--y);
+          animation: wish-rise 4s var(--delay) ease both; opacity: .65;
+        }
+        .wish-lantern-scene .wish-actions { justify-content: center; position: relative; }
+        @keyframes wish-weave-in { 0%, 15% { opacity: 0; } 100% { opacity: 1; } }
+        @keyframes wish-seal-release {
+          0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+          36% { opacity: 1; transform: translate(-50%, -52%) scale(1.12); }
+          100% { opacity: 0; transform: translate(-50%, -62%) scale(1.67) rotate(17deg); }
+        }
+        @keyframes wish-petal-release {
+          from { transform: rotate(var(--petal-angle)) scale(var(--petal-size)); }
+          to { transform: rotate(var(--petal-angle)) translateY(46px) scale(.35); }
+        }
+        @keyframes wish-flip {
+          0% { transform: rotateX(0); z-index: 6; opacity: 1; }
+          50% { transform: rotateX(90deg); z-index: 6; opacity: 1; }
+          51% { z-index: 2; }
+          76% { transform: rotateX(180deg); z-index: 2; opacity: 1; }
+          100% { transform: rotateX(180deg); z-index: 2; opacity: 0; visibility: hidden; }
+        }
+        @keyframes wish-pocket-away {
+          0%, 54% { transform: none; opacity: 1; }
+          90%, 100% { transform: translateY(26%) rotateX(39deg) scale(.84); opacity: 0; }
+        }
+        @keyframes wish-card-lift {
+          0%, 31% { opacity: 0; transform: none; }
+          44% { opacity: 1; transform: translateY(-23%) rotateX(-19deg); }
+          65% { opacity: 1; transform: translateY(-69%) rotateX(14deg) scale(1.03); }
+          83% { opacity: 1; transform: translateY(-36%) rotateX(0) scale(1.24); }
+          100% { opacity: .15; transform: translateY(-28%) scale(1.32); }
+        }
+        @keyframes wish-paper-turn {
+          from { opacity: .15; transform: perspective(1000px) translateY(-13px) rotateX(8deg) scale(.91); }
+          to { opacity: 1; transform: none; }
+        }
+        @keyframes wish-ink {
+          from { opacity: 0; clip-path: inset(0 100% 0 0); }
+          to { opacity: 1; clip-path: inset(0); }
+        }
+        @keyframes wish-unravel {
+          0% { opacity: 1; transform: none; }
+          100% { opacity: 0; transform: translateY(-24px) rotate(-6deg) scale(.5); }
+        }
+        @keyframes wish-rise {
+          from { opacity: 0; transform: translateY(114px) scale(.62); }
+          to { transform: translateY(-10px); }
+        }
+        @media (max-width: 540px) {
+          .wish-paper { padding: 31px 20px 26px; border-radius: 13px; }
+          .wish-crest { width: 44px; height: 44px; margin-bottom: 10px; font-size: 23px; }
+          .wish-letter-heading .wish-salutation { margin-bottom: 16px; }
+          .wish-message { padding-block: 14px; }
+          .wish-close { width: 44px; height: 44px; top: 7px; right: 7px; }
+          .wish-paragraph { line-height: 1.6; }
+          .wish-actions button { min-height: 44px; }
+          .wish-actions .wish-release { flex-basis: 100%; }
+          .wish-lantern-scene { min-height: 350px; }
+          .wish-lantern-fleet .wish-lantern { width: calc(95px * var(--scale)); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .wish-experience::before, .wish-envelope { transition: none; }
+          .wish-experience * { animation: none !important; }
+        }
       `}</style>
-      {(closed || opening) && <>
-        <div className="wish-envelope">
-          <div className="wish-envelope-back" />
-          <div className="wish-rising-card">Happy New Year</div>
-          <div className="wish-envelope-front"><div className="wish-weave" /></div>
-          <div className="wish-flap"><div className="wish-weave" /></div>
-          <span className="wish-seal">✦</span>
-          <span className="wish-address">for {friendName}</span>
-          <button className="wish-open" onClick={onOpen} disabled={opening} aria-label="Open your New Year letter" />
+
+      {(closed || opening) && (
+        <div className="wish-envelope" ref={envelopeRef}>
+          <div className="wish-envelope-shell" aria-hidden="true">
+            <div className="wish-envelope-base" />
+            {opening && (
+              <div className="wish-keepsake">
+                <p className="wish-keepsake-title">Happy New Year {recipientName}</p>
+                <img src={aparnaPhoto} alt="" />
+              </div>
+            )}
+            <div className="wish-pocket" />
+            <div className="wish-fold" />
+            <div className="wish-flap" />
+            <div className="wish-rose">
+              {Array.from({ length: WISH_PETAL_COUNT }, (_, index) => (
+                <span className="wish-petal" key={index} style={{
+                  '--petal-angle': (index * 137.5) + 'deg',
+                  '--petal-size': 1.08 - index * 0.037,
+                } as WishStyle} />
+              ))}
+            </div>
+            <span className="wish-cover-name">For {recipientName}</span>
+          </div>
+          {closed && <WishThreads mode="weave" />}
+          {closed && (
+            <button className="wish-open" onClick={onOpen}>
+              <span className="wish-open-label">Open your letter</span>
+            </button>
+          )}
         </div>
-        {closed && <span className="wish-prompt">A LITTLE WISH, JUST FOR YOU · TAP TO OPEN</span>}
-      </>}
-      {(stage === 'reading' || swirling) && <article className="wish-paper" role="dialog" aria-modal="true" aria-label="Your New Year letter">
-        <button className="wish-close" onClick={onClose} aria-label="Close letter" autoFocus>×</button>
-        <p className="wish-eyebrow">A little note for {yearText}</p>
-        {hasPhoto && <img className="wish-photo" src={friendPhoto} alt={friendName} />}
-        <h2>{friendName === 'Best Friend' ? 'Hey, you.' : 'Dear ' + friendName + ','}</h2>
-        {wishMessage.split(/\n\s*\n/).map((paragraph, index) => <p className="wish-copy" style={{animationDelay: (0.4 + index * 0.55) + 's'}} key={index}>{paragraph}</p>)}
-        <div className="wish-signature">Here’s to more good memories,<br />{senderName}</div>
-        <div className="wish-actions">
-          <button className="wish-primary" onClick={() => onStageChange('swirling')}>Send this wish into the sky ✦</button>
-          <button onClick={onUploadPhotoClick}>Add a photo</button>
-          <button onClick={onOpenCustomize}>Personalize</button>
+      )}
+
+      {(reading || swirling) && (
+        <article className="wish-paper" aria-label="Your New Year letter" aria-hidden={swirling || undefined}>
+          <button className="wish-close" ref={closeRef} onClick={onClose} disabled={swirling} aria-label="Close letter">×</button>
+          <header className="wish-letter-heading">
+            <span className="wish-crest" aria-hidden="true">✦</span>
+            <p className="wish-paper-header">New Year · {yearText}</p>
+            <h2 className="wish-salutation">Hey, {recipientName} <span className="wish-heart">❤️</span></h2>
+          </header>
+          <img className="wish-photo" src={aparnaPhoto} alt="Aparna" />
+          <div className="wish-message">
+            {paragraphs.map((paragraph, index) => (
+              <p className="wish-paragraph" style={{ '--ink-delay': (0.45 + index * 0.52) + 's' } as WishStyle} key={index}>{paragraph}</p>
+            ))}
+          </div>
+          <footer className="wish-letter-footer">
+            <p className="wish-signature" style={{ '--ink-delay': (0.45 + paragraphs.length * 0.52) + 's' } as WishStyle}>
+              Here’s to more good memories,<span className="wish-sender">{senderName}</span>
+            </p>
+            {reading && (
+              <div className="wish-actions">
+                <button className="wish-release" onClick={() => onStageChange('swirling')}>Release the lantern</button>
+              </div>
+            )}
+          </footer>
+        </article>
+      )}
+      {swirling && <WishThreads mode="vortex" words={swirlingWords} />}
+      {stage === 'lantern' && (
+        <div className="wish-lantern-scene">
+          <div className="wish-lantern-fleet" aria-hidden="true">
+            {WISH_LANTERNS.map(([x, y, scale, delay]) => (
+              <div className="wish-lantern" key={x} style={{
+                '--x': x + '%', '--y': y + '%', '--scale': scale, '--delay': delay + 's',
+              } as WishStyle} />
+            ))}
+          </div>
+          <h2 className="wish-lantern-heading" tabIndex={-1} ref={lanternHeadingRef}>Here’s to a brighter {yearText}.</h2>
+          <div className="wish-lantern">
+            <div className="wish-lantern-portrait"><img src={aparnaPhoto} alt="Aparna" /></div>
+          </div>
+          <div className="wish-actions">
+            <button onClick={() => onStageChange('reading')}>Read again</button>
+            <button onClick={onClose}>Back to the fireworks</button>
+          </div>
         </div>
-      </article>}
-      {swirling && <div className="wish-vortex" aria-hidden="true">{Array.from({length:32}, (_, i) => <span className="wish-thread" style={{'--i':i}} key={i} />)}</div>}
-      {lantern && <div className="wish-lantern-scene">
-        <h2>May your year glow a little brighter.</h2>
-        <div className="wish-lantern">{hasPhoto ? <img src={friendPhoto} alt={friendName} /> : <p className="wish-lantern-message">Good things<br />are on their way.</p>}</div>
-        <div className="wish-actions"><button onClick={() => onStageChange('reading')}>Read again</button><button onClick={onClose}>Back to the fireworks</button></div>
-      </div>}
+      )}
     </div>
   );
 }
 
 export default function App() {
   // Personalization state
-  const [friendName, setFriendName] = useState('Best Friend');
-  const [senderName, setSenderName] = useState('Your Friend');
+  const [friendName, setFriendName] = useState(DEFAULT_RECIPIENT);
+  const [senderName, setSenderName] = useState('Alisha');
   const [yearText, setYearText] = useState('2027');
   const [wishMessage, setWishMessage] = useState(
     "Happy New Year! I’m really glad we got to know each other. Our little conversations and random laughs have made ordinary days a lot more fun.\n\nI hope this year brings you plenty of reasons to smile, the courage to try something new, and a few lovely surprises along the way. I’ll be cheering you on.\n\nHere’s to more good conversations, silly jokes, and memories worth keeping. Hope 2027 is kind to you — you deserve a really good year."
   );
-  const [friendPhoto, setFriendPhoto] = useState(DEFAULT_FRIEND_AVATAR);
 
   // UI & Show state
   const [soundOn, setSoundOn] = useState(false);
   const [showPhase, setShowPhase] = useState('countdown'); // countdown | fireworks | text | letterReady
   // Unified 3D Letter Stage: 'hidden' | 'envelope' | 'opening' | 'reading' | 'swirling' | 'lantern'
-  const [letterStage, setLetterStage] = useState('hidden');
+  const [letterStage, setLetterStage] = useState<LetterStage>('hidden');
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const [showHint, setShowHint] = useState(true);
 
   // Refs for canvas engine & audio
-  const canvasRef = useRef(null);
-  const audioRef = useRef(null);
-  const engineRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const audioRef = useRef<HanabiAudioEngine | null>(null);
+  const engineRef = useRef<FireworkControls | null>(null);
   const yearRef = useRef(yearText);
+
+  useEffect(() => {
+    function openEditorFromLink() {
+      if (window.location.hash !== '#edit') return;
+      const previewUrl = new URL(window.location.href);
+      previewUrl.hash = '';
+      window.history.replaceState(window.history.state, '', previewUrl);
+      setCustomizeOpen(true);
+    }
+
+    openEditorFromLink();
+    window.addEventListener('hashchange', openEditorFromLink);
+    return () => window.removeEventListener('hashchange', openEditorFromLink);
+  }, []);
 
   useEffect(() => {
     yearRef.current = yearText;
@@ -504,38 +964,27 @@ export default function App() {
     });
   }, []);
 
-  // Photo upload handler using FileReader
-  const handlePhotoUpload = useCallback((e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      if (typeof ev.target?.result === 'string') {
-        setFriendPhoto(ev.target.result);
-      }
-    };
-    reader.readAsDataURL(file);
-  }, []);
-
   // ==========================================================================
   // MAIN 3D HANABI, RAY-TRACED REFLECTIONS & SKYLINE CANVAS ENGINE
   // ==========================================================================
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
+    const displayCanvas = canvasRef.current;
+    if (!displayCanvas) return;
+    const canvas = displayCanvas;
 
-    // Offscreen canvases for scene reflection, ray-traced building glass reflections & static skyline
+    // Offscreen canvases for the mirrored scene, static skyline and sampled text.
     const sceneCanvas = document.createElement('canvas');
-    const sceneCtx = sceneCanvas.getContext('2d');
     const skylineCanvas = document.createElement('canvas');
-    const skylineCtx = skylineCanvas.getContext('2d');
-    const glassMaskCanvas = document.createElement('canvas');
-    const glassMaskCtx = glassMaskCanvas.getContext('2d');
-    const buildingReflCanvas = document.createElement('canvas');
-    const buildingReflCtx = buildingReflCanvas.getContext('2d');
     const textSampleCanvas = document.createElement('canvas');
-    const textSampleCtx = textSampleCanvas.getContext('2d');
+    const displayContext = canvas.getContext('2d');
+    const sceneContext = sceneCanvas.getContext('2d');
+    const skylineContext = skylineCanvas.getContext('2d');
+    const textContext = textSampleCanvas.getContext('2d');
+    if (!displayContext || !sceneContext || !skylineContext || !textContext) return;
+    const ctx = displayContext;
+    const sceneCtx = sceneContext;
+    const skylineCtx = skylineContext;
+    const textSampleCtx = textContext;
 
     let width = window.innerWidth;
     let height = window.innerHeight;
@@ -546,29 +995,26 @@ export default function App() {
     const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
     const focalLength = 720;
 
-    // Ambient sky glow & architectural metadata for real-time ray-traced reflections
-    let skyGlow = { r: 0, g: 0, b: 0, intensity: 0 };
-    let buildingsMeta = [];
-    let staticCityLights = [];
-    let bridgeSpansMeta = [];
+    // Ambient sky glow from firework bursts.
+    const skyGlow = { r: 0, g: 0, b: 0, intensity: 0 };
 
     // Scene Entities
-    let stars = [];
-    let rockets = [];
-    let particles = [];
-    let flashes = [];
-    let textParticles = [];
+    let stars: Star[] = [];
+    let rockets: Rocket[] = [];
+    let particles: FireworkParticle[] = [];
+    let flashes: BurstFlash[] = [];
+    let textParticles: TextParticle[] = [];
 
     // Show Timeline State
     let showStartTime = performance.now();
-    let scheduledEvents = [];
-    let textMode = 'none'; // 'none' | 'countdown' | 'greeting'
-    let activeTextLines = [];
+    let scheduledEvents: { time: number; fired: boolean; fn: () => void }[] = [];
+    let textMode: 'none' | 'countdown' | 'greeting' = 'none';
+    let activeTextLines: string[] = [];
     let textStartTime = 0;
-    let animFrameId = null;
+    let animFrameId: number;
 
     // Seeded pseudo-random generator for stable, realistic architectural skyline
-    function createRng(seed) {
+    function createRng(seed: number) {
       let s = seed % 2147483647;
       if (s <= 0) s += 2147483646;
       return () => {
@@ -578,7 +1024,7 @@ export default function App() {
     }
 
     // Project 3D (x, y, z) relative to sky center into 2D screen coordinates
-    function project3D(x, y, z, rotY = 0, rotX = 0) {
+    function project3D(x: number, y: number, z: number, rotY = 0, rotX = 0) {
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
       const x1 = x * cosY - z * sinY;
@@ -617,19 +1063,9 @@ export default function App() {
     function buildSkyline() {
       skylineCanvas.width = width;
       skylineCanvas.height = horizonY + 12;
-      glassMaskCanvas.width = width;
-      glassMaskCanvas.height = horizonY + 12;
-      buildingReflCanvas.width = width;
-      buildingReflCanvas.height = horizonY + 12;
 
       const sctx = skylineCtx;
-      const gctx = glassMaskCtx;
       sctx.clearRect(0, 0, skylineCanvas.width, skylineCanvas.height);
-      gctx.clearRect(0, 0, glassMaskCanvas.width, glassMaskCanvas.height);
-
-      buildingsMeta = [];
-      staticCityLights = [];
-      bridgeSpansMeta = [];
 
       const rand = createRng(2027);
 
@@ -643,7 +1079,7 @@ export default function App() {
       sctx.fillRect(0, horizonY - 190, width, 190);
 
       // 1. Layered Distant Misty Mountain Silhouettes
-      const drawRidge = (amp1, amp2, baseH, topCol, botCol, seedOff) => {
+      const drawRidge = (amp1: number, amp2: number, baseH: number, topCol: string, botCol: string, seedOff: number) => {
         sctx.beginPath();
         sctx.moveTo(0, horizonY);
         const steps = 42;
@@ -668,7 +1104,7 @@ export default function App() {
       drawRidge(18, 10, 38, 'rgba(9, 17, 38, 0.85)', 'rgba(4, 8, 20, 0.98)', 2.4);
 
       // Helper to draw a realistic architectural skyscraper with 3D shading, setbacks, spires & micro-windows
-      const drawBuilding = (bx, bw, bh, layer) => {
+      const drawBuilding = (bx: number, bw: number, bh: number, layer: 'far' | 'near') => {
         const by = horizonY - bh;
         const isFar = layer === 'far';
         const style = Math.floor(rand() * 4); // 0: setback tower, 1: glass curtain-wall, 2: tapered crown, 3: modern spire
@@ -690,26 +1126,6 @@ export default function App() {
         sctx.fillStyle = bGrad;
         sctx.fillRect(bx, by, bw, bh);
 
-        // Register skyscraper glass facade & geometry for real-time ray-traced reflections
-        // Register skyscraper glass facade & geometry for subtle real-time reflections
-        if (!isFar) {
-          buildingsMeta.push({
-            x: bx,
-            y: by,
-            w: bw,
-            h: bh,
-            style,
-          });
-          // Subtle reflective glass curtain wall mask (dialed down for realistic midnight facades)
-          gctx.fillStyle = style === 1 || style === 2 ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.22)';
-          const paneStep = 4.5;
-          for (let px = bx + 2; px < bx + bw - 3; px += paneStep) {
-            gctx.fillRect(px, by + 3, 2.5, Math.max(0, bh - 8));
-          }
-        } else {
-          gctx.fillStyle = 'rgba(255,255,255,0.1)';
-          gctx.fillRect(bx + 2, by + 4, Math.max(0, bw - 4), Math.max(0, bh - 8));
-        }
 
         // Subtle roof architectural detail
         if (style === 0 && bw > 22) {
@@ -1000,25 +1416,6 @@ export default function App() {
       sctx.lineTo(towerX, clockY - clockR * 0.68);
       sctx.stroke();
 
-      // Add landmark clock tower to subtle real-time reflection metadata
-      buildingsMeta.push({
-        x: towerX - towerW / 2,
-        y: towerTop + 34,
-        w: towerW,
-        h: towerH - 34,
-        style: 0,
-      });
-      gctx.fillStyle = 'rgba(255,255,255,0.34)';
-      gctx.fillRect(towerX - towerW * 0.35, towerTop + 36, towerW * 0.7, towerH - 42);
-      staticCityLights.push({
-        x: towerX,
-        y: clockY,
-        r: 255,
-        g: 224,
-        b: 140,
-        intensity: 0.75,
-        spread: 26,
-      });
 
       // 5. Realistic Waterfront Promenade & Multi-Span Steel Arch Bridge
       const bridgeDeckY = horizonY - 11;
@@ -1033,7 +1430,6 @@ export default function App() {
       for (let i = 0; i < spanCount; i++) {
         const ax = i * spanW;
         const archPeak = bridgeDeckY - Math.min(26, spanW * 0.16);
-        bridgeSpansMeta.push({ ax, spanW, bridgeDeckY, archPeak });
 
         // Stone/concrete bridge pier at span boundary
         sctx.fillStyle = '#0d152a';
@@ -1089,17 +1485,6 @@ export default function App() {
           sctx.arc(lx, ly, 1.15, 0, Math.PI * 2);
           sctx.fill();
 
-          if (l % 2 === 0) {
-            staticCityLights.push({
-              x: lx,
-              y: ly,
-              r: 255,
-              g: 215,
-              b: 125,
-              intensity: 0.34,
-              spread: 9,
-            });
-          }
         }
       }
 
@@ -1113,17 +1498,19 @@ export default function App() {
     // ========================================================================
     // SAMPLE TEXT INTO DENSE 3D SPARKLING GOLD PARTICLE COORDINATES
     // ========================================================================
-    function getTextLayout(isCountdown) {
+    function getTextLayout(isCountdown: boolean) {
       if (isCountdown) {
         return {
+          kind: 'countdown' as const,
           cw: Math.min(480, Math.max(260, Math.floor(width * 0.6))),
           ch: 240,
           countdownSize: Math.min(185, Math.floor(width * 0.28)),
         };
       }
-      const topSize = Math.max(24, Math.min(54, Math.floor(width * 0.044)));
+      const topSize = Math.max(12, Math.min(54, Math.floor(width * 0.044)));
       const heroSize = Math.max(78, Math.min(168, Math.floor(width * 0.145)));
       return {
+        kind: 'greeting' as const,
         cw: Math.min(1140, Math.max(360, Math.floor(width * 0.94))),
         ch: Math.max(260, Math.floor(topSize * 2.5 + heroSize * 1.45)),
         topSize,
@@ -1131,8 +1518,7 @@ export default function App() {
       };
     }
 
-    function sampleTextTo3D(lines, options = {}) {
-      const { isCountdown = false } = options;
+    function sampleTextTo3D(lines: string[], { isCountdown = false } = {}) {
       const layout = getTextLayout(isCountdown);
       const { cw, ch } = layout;
 
@@ -1144,7 +1530,7 @@ export default function App() {
       tctx.textBaseline = 'middle';
       tctx.fillStyle = '#ffffff';
 
-      if (isCountdown) {
+      if (layout.kind === 'countdown') {
         tctx.font = `700 ${layout.countdownSize}px "Cinzel", Georgia, serif`;
         tctx.fillText(lines[0], cw / 2, ch / 2);
       } else {
@@ -1177,8 +1563,7 @@ export default function App() {
       return points;
     }
 
-    function morphTextParticles(lines, options = {}) {
-      const { isCountdown = false } = options;
+    function morphTextParticles(lines: string[], { isCountdown = false } = {}) {
       const targets = sampleTextTo3D(lines, { isCountdown });
       textMode = isCountdown ? 'countdown' : 'greeting';
       activeTextLines = lines;
@@ -1210,14 +1595,14 @@ export default function App() {
     }
 
     // Easing helper for crisp 3D kinetic letter fly-in
-    function easeOutBack(t) {
+    function easeOutBack(t: number) {
       const c1 = 1.45;
       const c3 = c1 + 1;
       return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
     }
 
     // Draw Cinematic Per-Character 3D Kinetic Reveal + Volumetric Light Sweep Gold Text
-    function draw3DTextCore(sctx, rotY, rotX, now) {
+    function draw3DTextCore(sctx: CanvasRenderingContext2D, rotY: number, rotX: number, now: number) {
       if (textMode === 'none' || activeTextLines.length === 0) return;
 
       const isCountdown = textMode === 'countdown';
@@ -1248,7 +1633,7 @@ export default function App() {
         sctx.restore();
       }
 
-      const drawAnimated3DLine = (text, fontSize, yOffset3D, isHero, delayStart, staggerMs) => {
+      const drawAnimated3DLine = (text: string, fontSize: number, yOffset3D: number, isHero: boolean, delayStart: number, staggerMs: number) => {
         sctx.save();
         sctx.font = `700 ${fontSize}px "Cinzel", Georgia, serif`;
         sctx.textAlign = 'center';
@@ -1346,7 +1731,7 @@ export default function App() {
         sctx.restore();
       };
 
-      if (isCountdown) {
+      if (layout.kind === 'countdown') {
         drawAnimated3DLine(activeTextLines[0], layout.countdownSize, -30, true, 0, 0);
       } else {
         drawAnimated3DLine(activeTextLines[0], layout.topSize, -layout.ch * 0.28 - 22, false, 0, 38);
@@ -1357,7 +1742,7 @@ export default function App() {
     // ========================================================================
     // 3D MULTI-COLOR HANABI FIREWORK LAUNCH & BURST PHYSICS
     // ========================================================================
-    function addSkyGlow(hex, amount = 0.28) {
+    function addSkyGlow(hex: string, amount = 0.28) {
       const rgb = hexToRgb(hex);
       skyGlow.r = Math.min(255, skyGlow.r * 0.5 + rgb.r * 0.8);
       skyGlow.g = Math.min(255, skyGlow.g * 0.5 + rgb.g * 0.8);
@@ -1375,18 +1760,21 @@ export default function App() {
       return result;
     }
 
-    function spawnBurst(x, y, z, type = 'rainbowPeony', customPalette = null) {
-      if (particles.length > 700) return;
+    function spawnBurst(x: number, y: number, z: number, type: BurstType = 'rainbowPeony', customPalette: Palette | null = null) {
+      const remaining = FIREWORK_PARTICLE_LIMIT - particles.length;
+      if (remaining < 12) return;
+      const density = width < 640 ? 0.73 : 1;
+      const countFor = (count: number) => Math.min(remaining, Math.round(count * density));
       const multiPals = pickDistinctPalettes(4);
       const palette = customPalette || multiPals[0];
 
-      // Core flash
+      // Tint the brief glow with the same color family as the sparks.
       flashes.push({
         x,
         y,
         z,
-        radius: type === 'grand' ? 120 : 72,
-        color: palette[0],
+        radius: type === 'grand' ? 112 : 68,
+        tint: hexToRgb(palette[1]),
         alpha: 0.95,
       });
       addSkyGlow(palette[1], type === 'grand' ? 0.38 : 0.24);
@@ -1398,9 +1786,9 @@ export default function App() {
         }
       }
 
-      // 1. Grand Chrysanthemum + 8 Vibrant Multi-Colored Satellite Peony Clusters
+      // 1. Grand Chrysanthemum with colorful satellite peony clusters
       if (type === 'grand') {
-        const count = 80;
+        const count = Math.min(Math.floor(remaining * 0.45), Math.round(220 * density));
         for (let i = 0; i < count; i++) {
           const theta = Math.random() * Math.PI * 2;
           const phi = Math.acos(2 * Math.random() - 1);
@@ -1419,7 +1807,7 @@ export default function App() {
             life: 1.0,
             decay: 0.008 + Math.random() * 0.0045,
             color: ringColor,
-            altColor: HANABI_PALETTES.gold[1],
+            altColor: i % 3 === 0 ? HANABI_PALETTES.gold[1] : multiPals[i % multiPals.length][3],
             size: 2.3 + Math.random() * 1.4,
             trail: [],
             maxTrail: 9,
@@ -1427,15 +1815,15 @@ export default function App() {
           });
         }
 
-        // 8 vibrant inner multi-colored satellite clusters
-        const satCount = 4;
+        const satCount = width < 640 ? 6 : 8;
+        const sparksPerSatellite = Math.min(Math.round(42 * density), Math.floor((remaining - count) / satCount));
         for (let s = 0; s < satCount; s++) {
           const angle = (s / satCount) * Math.PI * 2;
           const sx = x + Math.cos(angle) * 74;
           const sy = y + Math.sin(angle) * 56;
           const sz = z + (Math.random() - 0.5) * 64;
-          const satPal = SATELLITE_COLORS[s % SATELLITE_COLORS.length];
-          for (let j = 0; j < 20; j++) {
+          const satPal = SATELLITE_COLORS[s];
+          for (let j = 0; j < sparksPerSatellite; j++) {
             const theta = Math.random() * Math.PI * 2;
             const phi = Math.acos(2 * Math.random() - 1);
             const speed = 2.0 + Math.random() * 1.5;
@@ -1450,7 +1838,7 @@ export default function App() {
               gravity: 0.036,
               life: 1.0,
               decay: 0.011 + Math.random() * 0.006,
-              color: satPal[j % 3],
+              color: satPal[j % 4 === 0 ? 3 : 1],
               size: 2.0 + Math.random() * 1.1,
               trail: [],
               maxTrail: 5,
@@ -1463,7 +1851,7 @@ export default function App() {
 
       // 2. Multi-Color Rainbow Concentric Peony (3 Distinct Vibrant Color Rings + Sparkling Core)
       if (type === 'rainbowPeony') {
-        const count = 65;
+        const count = countFor(175);
         for (let i = 0; i < count; i++) {
           const theta = Math.random() * Math.PI * 2;
           const phi = Math.acos(2 * Math.random() - 1);
@@ -1486,7 +1874,7 @@ export default function App() {
             gravity: 0.042,
             life: 1.0,
             decay: 0.009 + Math.random() * 0.005,
-            color: bandPal[i % 3],
+            color: bandPal[i % 4 === 0 ? 3 : 1],
             altColor: multiPals[(band + 1) % 3][1],
             size: 2.0 + Math.random() * 1.3,
             trail: [],
@@ -1499,7 +1887,7 @@ export default function App() {
 
       // 3. Japanese Hengiku (Color-Changing Multi-Hue Chrysanthemum)
       if (type === 'colorChange') {
-        const count = 60;
+        const count = countFor(155);
         for (let i = 0; i < count; i++) {
           const theta = Math.random() * Math.PI * 2;
           const phi = Math.acos(2 * Math.random() - 1);
@@ -1531,7 +1919,7 @@ export default function App() {
 
       // 4. Splitting Multi-Color Crossette (Comets that burst into colorful mini-stars mid-air!)
       if (type === 'crossette') {
-        const count = 34;
+        const count = countFor(34);
         for (let i = 0; i < count; i++) {
           const theta = Math.random() * Math.PI * 2;
           const phi = Math.acos(2 * Math.random() - 1);
@@ -1561,7 +1949,7 @@ export default function App() {
 
       // 5. Golden & Rainbow-Tipped Willow / Kamuro Rain
       if (type === 'willow') {
-        const count = 60;
+        const count = countFor(150);
         for (let i = 0; i < count; i++) {
           const theta = Math.random() * Math.PI * 2;
           const phi = Math.acos(2 * Math.random() - 1);
@@ -1590,7 +1978,7 @@ export default function App() {
       }
 
       // 6. Silver-Tipped Double Ring Multi-Color Bouquet
-      const count = 60;
+      const count = countFor(150);
       for (let i = 0; i < count; i++) {
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
@@ -1617,7 +2005,7 @@ export default function App() {
       }
     }
 
-    function launchRocket(targetX, targetY, targetZ = 0, type = 'rainbowPeony', palette = null) {
+    function launchRocket(targetX: number, targetY: number, targetZ = 0, type: BurstType = 'rainbowPeony', palette: Palette | null = null) {
       const startY = horizonY * 0.52; // relative to center
       const duration = 48 + Math.floor(Math.random() * 16);
       rockets.push({
@@ -1769,7 +2157,7 @@ export default function App() {
           fired: false,
           fn: () => {
             setShowPhase('letterReady');
-            setLetterStage('envelope');
+            setLetterStage((stage) => stage === 'hidden' ? 'envelope' : stage);
           },
         },
       ];
@@ -1779,10 +2167,10 @@ export default function App() {
     engineRef.current = {
       replayShow: startShow,
       launchCelebrationVolley,
-      launchAtScreenPos: (clientX, clientY) => {
+      launchAtScreenPos: (clientX: number, clientY: number) => {
         const rx = clientX - width * 0.5;
         const ry = Math.min(horizonY * 0.3, clientY - horizonY * 0.48);
-        const types = ['rainbowPeony', 'colorChange', 'crossette', 'willow', 'grand', 'silverTip'];
+        const types: BurstType[] = ['rainbowPeony', 'colorChange', 'crossette', 'willow', 'grand', 'silverTip'];
         const chosenType = types[Math.floor(Math.random() * types.length)];
         const pal = SATELLITE_COLORS[Math.floor(Math.random() * SATELLITE_COLORS.length)];
         launchRocket(rx, ry, (Math.random() - 0.5) * 90, chosenType, pal);
@@ -1812,7 +2200,7 @@ export default function App() {
     startShow();
 
     // Pointer listeners for 3D parallax
-    function handlePointerMove(e) {
+    function handlePointerMove(e: PointerEvent) {
       mouse.tx = (e.clientX / width - 0.5) * 2;
       mouse.ty = (e.clientY / height - 0.5) * 2;
     }
@@ -1828,7 +2216,7 @@ export default function App() {
       phase: rippleRandom() * Math.PI * 2,
     }));
 
-    function drawRiver(now) {
+    function drawRiver(now: number) {
       const waterHeight = height - horizonY;
       const time = now * 0.001;
       const water = ctx.createLinearGradient(0, horizonY, 0, height);
@@ -1892,7 +2280,7 @@ export default function App() {
     let lastAmbientBurst = performance.now();
     let lastRender = 0;
 
-    function render(now) {
+    function render(now: number) {
       animFrameId = requestAnimationFrame(render);
       if (document.hidden || now - lastRender < 1000 / 30) return;
       lastRender = now;
@@ -1912,7 +2300,7 @@ export default function App() {
         lastAmbientBurst = now;
         const spread = Math.min(370, width * 0.38);
         const burstCount = Math.random() > 0.42 ? 2 : 1;
-        const types = ['rainbowPeony', 'colorChange', 'crossette', 'willow', 'silverTip'];
+        const types: BurstType[] = ['rainbowPeony', 'colorChange', 'crossette', 'willow', 'silverTip'];
         for (let b = 0; b < burstCount; b++) {
           const rx = (Math.random() - 0.5) * spread * 2;
           const ry = -45 - Math.random() * 105;
@@ -1973,28 +2361,34 @@ export default function App() {
         sctx.fill();
       }
 
-      // Additive blending for glowing rockets, flashes, fireworks & 3D text
+      // Composite the halos normally so simultaneous bursts don't add up to a white disk.
       sctx.save();
-      sctx.globalCompositeOperation = 'lighter';
 
-      // Core Burst Flashes
       for (let i = flashes.length - 1; i >= 0; i--) {
         const f = flashes[i];
         const p = project3D(f.x, f.y, f.z, rotY * 0.35, rotX * 0.35);
         const rad = f.radius * p.scale;
         const grad = sctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, rad);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${f.alpha})`);
-        grad.addColorStop(0.35, f.color);
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        const { r, g, b } = f.tint;
+        // A pale, tinted rim expands around the colored trails.
+        const lightTint = [r, g, b].map((channel) => Math.round((channel + 255) / 2)).join(', ');
+        grad.addColorStop(0, `rgba(255, 245, 226, ${f.alpha * 0.58})`);
+        grad.addColorStop(0.27, `rgba(${r}, ${g}, ${b}, ${f.alpha * 0.24})`);
+        grad.addColorStop(0.46, `rgba(${r}, ${g}, ${b}, ${f.alpha * 0.1})`);
+        grad.addColorStop(0.64, `rgba(${lightTint}, ${f.alpha * 0.82})`);
+        grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${f.alpha * 0.36})`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
         sctx.fillStyle = grad;
         sctx.beginPath();
         sctx.arc(p.sx, p.sy, rad, 0, Math.PI * 2);
         sctx.fill();
 
-        f.alpha *= 0.84;
+        f.alpha *= 0.86;
         f.radius *= 1.06;
         if (f.alpha < 0.02) flashes.splice(i, 1);
       }
+
+      sctx.globalCompositeOperation = 'lighter';
 
       // Ascending Fuse Rockets
       for (let i = rockets.length - 1; i >= 0; i--) {
@@ -2047,7 +2441,7 @@ export default function App() {
         if (pt.life <= 0) {
           // Crossette mid-air split into colorful mini-stars!
           if (pt.splitPalette) {
-            const subCount = 7;
+            const subCount = Math.min(7, FIREWORK_PARTICLE_LIMIT - particles.length + 1);
             for (let k = 0; k < subCount; k++) {
               const a = (k / subCount) * Math.PI * 2 + Math.random() * 0.4;
               const elev = (Math.random() - 0.5) * Math.PI;
@@ -2089,13 +2483,18 @@ export default function App() {
         // Draw luminous trail
         if (pt.trail.length > 1) {
           sctx.strokeStyle = activeColor;
-          sctx.globalAlpha = alpha * 0.72;
-          sctx.lineWidth = Math.max(0.8, pt.size * p.scale * 0.76);
+          const trailWidth = Math.max(0.8, pt.size * p.scale * 0.76);
           sctx.beginPath();
           sctx.moveTo(pt.trail[0].sx, pt.trail[0].sy);
           for (let t = 1; t < pt.trail.length; t++) {
             sctx.lineTo(pt.trail[t].sx, pt.trail[t].sy);
           }
+          // A wide, low-alpha stroke adds color around the bright filament.
+          sctx.globalAlpha = alpha * 0.28;
+          sctx.lineWidth = trailWidth * 2.5;
+          sctx.stroke();
+          sctx.globalAlpha = alpha * 0.8;
+          sctx.lineWidth = trailWidth;
           sctx.stroke();
         }
 
@@ -2174,11 +2573,6 @@ export default function App() {
     engineRef.current?.launchCelebrationVolley();
   }, []);
 
-  // Stable callback so 3D letter canvas never resets when stage changes
-  const handleFireCrackers = useCallback(() => {
-    engineRef.current?.launchCelebrationVolley();
-  }, []);
-
   // Replay entire show
   const handleReplay = useCallback(() => {
     setCustomizeOpen(false);
@@ -2188,25 +2582,15 @@ export default function App() {
 
   // Click or tap anywhere on the night sky to launch a custom multi-color Hanabi shell
   const handleCanvasClick = useCallback(
-    (e) => {
+    (e: React.MouseEvent<HTMLCanvasElement>) => {
       if (customizeOpen || (letterStage !== 'hidden' && letterStage !== 'envelope')) return;
-      setShowHint(false);
       engineRef.current?.launchAtScreenPos(e.clientX, e.clientY);
     },
     [customizeOpen, letterStage]
   );
 
   return (
-    <div className="relative w-screen h-screen overflow-hidden bg-[#02040d] select-none font-sans text-white">
-      {/* Hidden Global Photo File Input (accessible from both Letter & Customize Drawer) */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        onChange={handlePhotoUpload}
-        className="hidden"
-      />
-
+    <div className="relative w-full h-dvh overflow-hidden bg-[#02040d] select-none font-sans text-white">
       {/* Google Fonts & Custom Keyframes */}
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Great+Vibes&family=Inter:wght@300;400;500;600&display=swap');
@@ -2214,6 +2598,14 @@ export default function App() {
         .font-cinzel { font-family: 'Cinzel', Georgia, serif; }
         .font-script { font-family: 'Great Vibes', cursive; }
         .font-inter { font-family: 'Inter', system-ui, sans-serif; }
+
+        .hanabi-toolbar { top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right)); }
+        @media (max-width: 639px) {
+          .hanabi-toolbar button { min-width: 44px; min-height: 44px; justify-content: center; }
+        }
+        @media (min-width: 640px) {
+          .hanabi-toolbar { top: max(24px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); }
+        }
 
         @keyframes fadeInSoft {
           0% { opacity: 0; transform: translateY(-10px); }
@@ -2229,23 +2621,8 @@ export default function App() {
         className="block w-full h-full cursor-crosshair"
       />
 
-      {/* TOP-LEFT SUBTLE BRANDING / INTERACTION HINT */}
-      <div className="pointer-events-none fixed top-4 left-4 sm:top-6 sm:left-6 z-20 flex flex-col gap-1">
-        <div className="flex items-center gap-2 text-amber-200/90">
-          <Sparkles className="w-4 h-4 text-amber-300" />
-          <span className="font-cinzel text-xs sm:text-sm tracking-[0.22em] uppercase">
-            Hanabi {yearText}
-          </span>
-        </div>
-        {showHint && (
-          <p className="font-inter text-[11px] sm:text-xs text-slate-300/75">
-            Tap anywhere in the sky to launch fireworks
-          </p>
-        )}
-      </div>
-
       {/* TOP-RIGHT SLEEK GLASSMORPHIC CONTROLS */}
-      <div className="fixed top-4 right-4 sm:top-6 sm:right-6 z-40 flex items-center gap-2">
+      <div className="hanabi-toolbar fixed z-40 flex items-center gap-1 sm:gap-2">
         <button
           onClick={toggleSound}
           title={soundOn ? 'Mute Fireworks' : 'Enable Firework Sound'}
@@ -2270,7 +2647,7 @@ export default function App() {
               setLetterStage('envelope');
             } else if (letterStage === 'envelope') {
               handleOpenEnvelope();
-            } else {
+            } else if (letterStage === 'lantern') {
               setLetterStage('reading');
             }
           }}
@@ -2281,14 +2658,6 @@ export default function App() {
           <span className="hidden sm:inline">Open Letter</span>
         </button>
 
-        <button
-          onClick={() => setCustomizeOpen(true)}
-          title="Customize Name, Wish & Photo"
-          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-900/55 hover:bg-slate-800/75 border border-white/15 backdrop-blur-md text-xs font-medium text-slate-100 transition active:scale-95"
-        >
-          <Settings2 className="w-4 h-4 text-amber-200" />
-          <span className="hidden md:inline">Customize</span>
-        </button>
       </div>
 
       {/* UNIFIED BIG 3D ENVELOPE -> LETTER -> WORD-SWIRL TORNADO -> SKY LANTERN EXPERIENCE */}
@@ -2298,10 +2667,6 @@ export default function App() {
           onOpen={handleOpenEnvelope}
           onStageChange={setLetterStage}
           onClose={() => setLetterStage('hidden')}
-          onFireCrackers={handleFireCrackers}
-          onOpenCustomize={() => setCustomizeOpen(true)}
-          onUploadPhotoClick={() => fileInputRef.current?.click()}
-          friendPhoto={friendPhoto}
           friendName={friendName}
           senderName={senderName}
           yearText={yearText}
@@ -2326,28 +2691,6 @@ export default function App() {
               >
                 <X className="w-5 h-5" />
               </button>
-            </div>
-
-            {/* Friend's Photo Upload */}
-            <div className="flex items-center gap-4 p-3 rounded-xl bg-white/5 border border-white/10">
-              <img
-                src={friendPhoto}
-                alt="Preview"
-                className="w-16 h-16 rounded-full object-cover border-2 border-amber-300/60"
-              />
-              <div className="flex-1">
-                <p className="text-xs font-medium text-amber-100 mb-1.5">Friend&apos;s Photo</p>
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/35 text-xs text-amber-100 cursor-pointer transition">
-                  <Upload className="w-3.5 h-3.5" />
-                  Choose Image
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handlePhotoUpload}
-                    className="hidden"
-                  />
-                </label>
-              </div>
             </div>
 
             {/* Form Inputs */}
