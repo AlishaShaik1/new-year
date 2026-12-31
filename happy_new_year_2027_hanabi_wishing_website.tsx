@@ -849,7 +849,7 @@ export default function App() {
   const [senderName, setSenderName] = useState('Alisha');
   const [yearText, setYearText] = useState('2027');
   const [wishMessage, setWishMessage] = useState(
-    "Happy New Year! I’m really glad we got to know each other. Our little conversations and random laughs have made ordinary days a lot more fun.\n\nI hope this year brings you plenty of reasons to smile, the courage to try something new, and a few lovely surprises along the way. I’ll be cheering you on.\n\nHere’s to more good conversations, silly jokes, and memories worth keeping. Hope 2027 is kind to you — you deserve a really good year."
+    "Happy New Year! ✨🎉 I’m really glad we got to know each other, and stepping into another New Year together makes it even more special. Our little chit-chats, random talks, and nonstop laughs have made ordinary days so much more fun and meaningful 💛🌙\n\nLet’s make 2027 extra joyful and full of unforgettable memories together — endless fun talks, gossip, random stories, silly jokes, and trolling each other every chance we get 😜💬 From daily reels sharing and funny arguments to those playful little fights where you get a tiny bit angry at me 😂 (never for too long though 🙈), every moment with you is my favorite❤️\n\nI hope this year brings you endless happiness, plenty of reasons to smile, and the strength to achieve everything you dream of — along with the courage to try new things and a few lovely surprises along the way 🌟💫 I’ll always be cheering you on. Here’s to an amazing year for both of us, and I hope we stay just like this together for many, many long years ahead 💖🫶✨"
   );
 
   // UI & Show state
