@@ -447,19 +447,25 @@ function CinematicLetter3DExperience({
           --cover-width: min(680px, calc(100% - 32px), 93dvh);
           --cover-bottom: calc(24% + max(38px, 5dvh));
           position: fixed; inset: 0; z-index: 30;
-          display: grid;
-          padding: max(76px, calc(env(safe-area-inset-top) + 62px)) clamp(14px, 4vw, 44px)
-            max(24px, calc(env(safe-area-inset-bottom) + 16px));
           pointer-events: none; color: #fff0e9; isolation: isolate;
         }
         .wish-experience::before {
-          content: ''; position: fixed; inset: 0; z-index: -1;
+          content: ''; position: absolute; inset: 0; z-index: -1;
           background: radial-gradient(ellipse at 50% 49%, #452045bc, #0b091bd9 72%, #070715eb);
           opacity: .46; transition: opacity .8s;
         }
         .stage-opening::before { opacity: .74; }
         .stage-reading::before, .stage-swirling::before, .stage-lantern::before { opacity: .94; }
-        .stage-reading, .stage-lantern { overflow: auto; overscroll-behavior: contain; pointer-events: auto; }
+        .wish-scroll {
+          position: absolute; inset: 0; display: grid;
+          padding: max(76px, calc(env(safe-area-inset-top) + 62px)) clamp(14px, 4vw, 44px)
+            max(24px, calc(env(safe-area-inset-bottom) + 16px));
+          overflow-y: auto; overflow-x: hidden;
+          scroll-behavior: smooth; overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch; touch-action: pan-y;
+          pointer-events: auto;
+        }
+        .stage-swirling .wish-scroll { pointer-events: none; overflow: hidden; }
         .wish-envelope {
           position: absolute; left: 50%; bottom: var(--cover-bottom);
           width: var(--cover-width); aspect-ratio: 1.64; transform: translateX(-50%);
@@ -553,6 +559,7 @@ function CinematicLetter3DExperience({
             repeating-linear-gradient(128deg, #f0bfac09 0 1px, transparent 1px 5px),
             linear-gradient(155deg, #3d2339, #261a31 39%, #151327 100%);
           box-shadow: 0 26px 90px #060411c9, 0 0 32px #d985ab20, inset 0 0 0 5px #160e2166;
+          transform: translateZ(0); backface-visibility: hidden; contain: layout style;
           animation: wish-paper-turn .95s cubic-bezier(.18,.72,.26,1) both;
         }
         .wish-paper::before {
@@ -709,7 +716,7 @@ function CinematicLetter3DExperience({
         }
         @keyframes wish-paper-turn {
           from { opacity: .15; transform: perspective(1000px) translateY(-13px) rotateX(8deg) scale(.91); }
-          to { opacity: 1; transform: none; }
+          to { opacity: 1; transform: translateZ(0); }
         }
         @keyframes wish-ink {
           from { opacity: 0; clip-path: inset(0 100% 0 0); }
@@ -724,7 +731,10 @@ function CinematicLetter3DExperience({
           to { transform: translateY(-10px); }
         }
         @media (max-width: 540px) {
-          .wish-paper { padding: 31px 20px 26px; border-radius: 13px; }
+          .wish-paper {
+            padding: 31px 20px 26px; border-radius: 13px;
+            box-shadow: 0 16px 38px #060411c9, 0 0 20px #d985ab20, inset 0 0 0 5px #160e2166;
+          }
           .wish-crest { width: 44px; height: 44px; margin-bottom: 10px; font-size: 23px; }
           .wish-letter-heading .wish-salutation { margin-bottom: 16px; }
           .wish-message { padding-block: 14px; }
@@ -748,7 +758,7 @@ function CinematicLetter3DExperience({
             {opening && (
               <div className={friendPhoto ? 'wish-keepsake has-photo' : 'wish-keepsake'}>
                 <p className="wish-keepsake-title">Happy New Year {recipientName}</p>
-                {friendPhoto && <img src={friendPhoto} alt="" />}
+                {friendPhoto && <img src={friendPhoto} alt="" decoding="async" />}
               </div>
             )}
             <div className="wish-pocket" />
@@ -773,58 +783,62 @@ function CinematicLetter3DExperience({
         </div>
       )}
 
-      {(reading || swirling) && (
-        <article className="wish-paper" aria-label="Your New Year letter" aria-hidden={swirling || undefined}>
-          <button className="wish-close" ref={closeRef} onClick={onClose} disabled={swirling} aria-label="Close letter">×</button>
-          <header className="wish-letter-heading">
-            <span className="wish-crest" aria-hidden="true">✦</span>
-            <p className="wish-paper-header">New Year · {yearText}</p>
-            <h2 className="wish-salutation">Hey, {recipientName} <span className="wish-heart">❤️</span></h2>
-          </header>
-          {friendPhoto && <img className="wish-photo" src={friendPhoto} alt={recipientName} />}
-          <div className="wish-message">
-            {paragraphs.map((paragraph, index) => (
-              <p className="wish-paragraph" style={{ '--ink-delay': (0.45 + index * 0.52) + 's' } as WishStyle} key={index}>{paragraph}</p>
-            ))}
-          </div>
-          <footer className="wish-letter-footer">
-            <p className="wish-signature" style={{ '--ink-delay': (0.45 + paragraphs.length * 0.52) + 's' } as WishStyle}>
-              Here’s to more good memories,<span className="wish-sender">{senderName}</span>
-            </p>
-            {reading && (
+      {(reading || swirling || stage === 'lantern') && (
+        <div className="wish-scroll">
+          {(reading || swirling) && (
+            <article className="wish-paper" aria-label="Your New Year letter" aria-hidden={swirling || undefined}>
+              <button className="wish-close" ref={closeRef} onClick={onClose} disabled={swirling} aria-label="Close letter">×</button>
+              <header className="wish-letter-heading">
+                <span className="wish-crest" aria-hidden="true">✦</span>
+                <p className="wish-paper-header">New Year · {yearText}</p>
+                <h2 className="wish-salutation">Hey, {recipientName} <span className="wish-heart">❤️</span></h2>
+              </header>
+              {friendPhoto && <img className="wish-photo" src={friendPhoto} alt={recipientName} decoding="async" />}
+              <div className="wish-message">
+                {paragraphs.map((paragraph, index) => (
+                  <p className="wish-paragraph" style={{ '--ink-delay': (0.45 + index * 0.52) + 's' } as WishStyle} key={index}>{paragraph}</p>
+                ))}
+              </div>
+              <footer className="wish-letter-footer">
+                <p className="wish-signature" style={{ '--ink-delay': (0.45 + paragraphs.length * 0.52) + 's' } as WishStyle}>
+                  Here’s to more good memories,<span className="wish-sender">{senderName}</span>
+                </p>
+                {reading && (
+                  <div className="wish-actions">
+                    <button className="wish-release" onClick={() => onStageChange('swirling')}>Release the lantern</button>
+                  </div>
+                )}
+              </footer>
+            </article>
+          )}
+          {stage === 'lantern' && (
+            <div className="wish-lantern-scene">
+              <div className="wish-lantern-fleet" aria-hidden="true">
+                {WISH_LANTERNS.map(([x, y, scale, delay]) => (
+                  <div className="wish-lantern" key={x} style={{
+                    '--x': x + '%', '--y': y + '%', '--scale': scale, '--delay': delay + 's',
+                  } as WishStyle} />
+                ))}
+              </div>
+              <h2 className="wish-lantern-heading" tabIndex={-1} ref={lanternHeadingRef}>Here’s to a brighter {yearText}.</h2>
+              <div className="wish-lantern">
+                {friendPhoto ? (
+                  <div className="wish-lantern-portrait">
+                    <img src={friendPhoto} alt={recipientName} decoding="async" />
+                  </div>
+                ) : (
+                  <span aria-hidden="true">✧</span>
+                )}
+              </div>
               <div className="wish-actions">
-                <button className="wish-release" onClick={() => onStageChange('swirling')}>Release the lantern</button>
+                <button onClick={() => onStageChange('reading')}>Read again</button>
+                <button onClick={onClose}>Back to the fireworks</button>
               </div>
-            )}
-          </footer>
-        </article>
-      )}
-      {swirling && <WishThreads mode="vortex" words={swirlingWords} />}
-      {stage === 'lantern' && (
-        <div className="wish-lantern-scene">
-          <div className="wish-lantern-fleet" aria-hidden="true">
-            {WISH_LANTERNS.map(([x, y, scale, delay]) => (
-              <div className="wish-lantern" key={x} style={{
-                '--x': x + '%', '--y': y + '%', '--scale': scale, '--delay': delay + 's',
-              } as WishStyle} />
-            ))}
-          </div>
-          <h2 className="wish-lantern-heading" tabIndex={-1} ref={lanternHeadingRef}>Here’s to a brighter {yearText}.</h2>
-          <div className="wish-lantern">
-            {friendPhoto ? (
-              <div className="wish-lantern-portrait">
-                <img src={friendPhoto} alt={recipientName} />
-              </div>
-            ) : (
-              <span aria-hidden="true">✧</span>
-            )}
-          </div>
-          <div className="wish-actions">
-            <button onClick={() => onStageChange('reading')}>Read again</button>
-            <button onClick={onClose}>Back to the fireworks</button>
-          </div>
+            </div>
+          )}
         </div>
       )}
+      {swirling && <WishThreads mode="vortex" words={swirlingWords} />}
     </div>
   );
 }
