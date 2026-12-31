@@ -28,7 +28,7 @@ type FireworkParticle = Position & Velocity & {
   maxTrail: number;
   strobe: boolean;
 };
-type BurstFlash = Position & { radius: number; tint: ReturnType<typeof hexToRgb>; alpha: number };
+type BurstFlash = Position & { radius: number; tint: ReturnType<typeof hexToRgb>; colorCss: string; alpha: number };
 type WaterfrontLight = { x: number; y: number; radius: number; phase: number; color: string };
 type ReflectionBand = { y: number; height: number; depth: number; sourceY: number; sourceHeight: number; opacity: number };
 type Star = { x: number; y: number; r: number; alpha: number; phase: number; speed: number };
@@ -126,8 +126,8 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   const sceneCanvas = document.createElement('canvas');
   const skylineCanvas = document.createElement('canvas');
   const textSampleCanvas = document.createElement('canvas');
-  const displayContext = canvas.getContext('2d');
-  const sceneContext = sceneCanvas.getContext('2d');
+  const displayContext = canvas.getContext('2d', { alpha: false });
+  const sceneContext = sceneCanvas.getContext('2d', { alpha: false });
   const skylineContext = skylineCanvas.getContext('2d');
   const textContext = textSampleCanvas.getContext('2d');
   if (!displayContext || !sceneContext || !skylineContext || !textContext) return;
@@ -135,6 +135,155 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   const sceneCtx = sceneContext;
   const skylineCtx = skylineContext;
   const textSampleCtx = textContext;
+
+  type CachedGlyph = {
+    advance: number;
+    logicalW: number;
+    logicalH: number;
+    depth: HTMLCanvasElement;
+    base: HTMLCanvasElement;
+    sweep: HTMLCanvasElement;
+  };
+  const glyphCache = new Map<string, CachedGlyph>();
+  const sparkSpriteCache = new Map<string, HTMLCanvasElement>();
+  const flashSpriteCache = new Map<string, HTMLCanvasElement>();
+  const STAR_BUCKETS = 5;
+  const RIPPLE_BUCKETS = 6;
+  const starBuckets: number[][] = Array.from({ length: STAR_BUCKETS }, () => []);
+  const rippleBuckets: number[][] = Array.from({ length: RIPPLE_BUCKETS }, () => []);
+  let destroyed = false;
+
+  function clearGlyphCache() {
+    glyphCache.clear();
+  }
+
+  function getSparkSprite(color: string) {
+    let sprite = sparkSpriteCache.get(color);
+    if (sprite) return sprite;
+    const size = 32;
+    const half = size / 2;
+    sprite = document.createElement('canvas');
+    sprite.width = size;
+    sprite.height = size;
+    const sctx = sprite.getContext('2d');
+    if (sctx) {
+      sctx.fillStyle = color;
+      sctx.beginPath();
+      sctx.arc(half, half, half - 1, 0, Math.PI * 2);
+      sctx.fill();
+    }
+    sparkSpriteCache.set(color, sprite);
+    return sprite;
+  }
+
+  function getFlashSprite(r: number, g: number, b: number) {
+    const key = `${r},${g},${b}`;
+    let sprite = flashSpriteCache.get(key);
+    if (sprite) return sprite;
+    const size = 192;
+    const rad = size / 2;
+    sprite = document.createElement('canvas');
+    sprite.width = size;
+    sprite.height = size;
+    const fctx = sprite.getContext('2d');
+    if (fctx) {
+      const grad = fctx.createRadialGradient(rad, rad, 0, rad, rad, rad);
+      const lightTint = [r, g, b].map((channel) => Math.round((channel + 255) / 2)).join(', ');
+      grad.addColorStop(0, 'rgba(255, 245, 226, 0.58)');
+      grad.addColorStop(0.27, `rgba(${r}, ${g}, ${b}, 0.24)`);
+      grad.addColorStop(0.46, `rgba(${r}, ${g}, ${b}, 0.1)`);
+      grad.addColorStop(0.64, `rgba(${lightTint}, 0.82)`);
+      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, 0.36)`);
+      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+      fctx.fillStyle = grad;
+      fctx.beginPath();
+      fctx.arc(rad, rad, rad, 0, Math.PI * 2);
+      fctx.fill();
+    }
+    flashSpriteCache.set(key, sprite);
+    return sprite;
+  }
+
+  function getGlyphSprite(ch: string, fontSize: number, isHero: boolean): CachedGlyph {
+    const key = `${ch}|${fontSize}|${isHero ? 1 : 0}|${dpr}`;
+    const existing = glyphCache.get(key);
+    if (existing) return existing;
+
+    const font = `700 ${fontSize}px "Cinzel", Georgia, serif`;
+    sceneCtx.font = font;
+    const charWidth = sceneCtx.measureText(ch).width;
+    const advance = charWidth + (isHero ? fontSize * 0.04 : fontSize * 0.05);
+    const pad = isHero ? 44 : 30;
+    const logicalW = Math.ceil(charWidth + pad * 2);
+    const logicalH = Math.ceil(fontSize * 1.45 + pad * 2);
+    const pxW = Math.max(1, Math.ceil(logicalW * dpr));
+    const pxH = Math.max(1, Math.ceil(logicalH * dpr));
+    const cx = logicalW / 2;
+    const cy = logicalH / 2;
+
+    const makeCanvas = () => {
+      const c = document.createElement('canvas');
+      c.width = pxW;
+      c.height = pxH;
+      return c;
+    };
+
+    const depth = makeCanvas();
+    const dctx = depth.getContext('2d');
+    if (dctx) {
+      dctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      dctx.font = font;
+      dctx.textAlign = 'center';
+      dctx.textBaseline = 'middle';
+      dctx.fillStyle = '#5c3a0e';
+      dctx.fillText(ch, cx, cy);
+    }
+
+    const drawFace = (canvasEl: HTMLCanvasElement, isSweep: boolean) => {
+      const fctx = canvasEl.getContext('2d');
+      if (!fctx) return;
+      fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      fctx.font = font;
+      fctx.textAlign = 'center';
+      fctx.textBaseline = 'middle';
+      fctx.shadowColor = isSweep
+        ? 'rgba(255, 245, 200, 0.98)'
+        : isHero
+        ? 'rgba(255, 192, 52, 0.85)'
+        : 'rgba(255, 218, 120, 0.75)';
+      fctx.shadowBlur = (isHero ? 22 : 14) + (isSweep ? 18 : 0);
+
+      const grad = fctx.createLinearGradient(0, cy - fontSize * 0.55, 0, cy + fontSize * 0.55);
+      if (isHero) {
+        grad.addColorStop(0, isSweep ? '#ffffff' : '#fff7cf');
+        grad.addColorStop(0.32, '#ffd859');
+        grad.addColorStop(0.54, '#fffbe8');
+        grad.addColorStop(0.76, '#e69f1e');
+        grad.addColorStop(1, '#ffe694');
+      } else {
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.45, isSweep ? '#ffffff' : '#ffefc0');
+        grad.addColorStop(0.85, '#f5c24c');
+        grad.addColorStop(1, '#fff5d6');
+      }
+      fctx.fillStyle = grad;
+      fctx.fillText(ch, cx, cy);
+
+      fctx.shadowBlur = 0;
+      fctx.lineWidth = isHero ? 1.25 : 0.75;
+      fctx.strokeStyle = isSweep ? 'rgba(255, 255, 255, 0.95)' : 'rgba(255, 246, 210, 0.65)';
+      fctx.strokeText(ch, cx, cy);
+    };
+
+    const base = makeCanvas();
+    const sweep = makeCanvas();
+    drawFace(base, false);
+    drawFace(sweep, true);
+
+    const entry = { advance, logicalW, logicalH, depth, base, sweep };
+    glyphCache.set(key, entry);
+    return entry;
+  }
 
   let width = 0;
   let height = 0;
@@ -215,11 +364,13 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
   // Pre-render Photorealistic Layered City Skyline, Skyscrapers, Landmark Clock Tower & Steel Arch Bridge
   function buildSkyline() {
-    skylineCanvas.width = width;
-    skylineCanvas.height = horizonY + 12;
+    skylineCanvas.width = Math.max(1, Math.floor(width * dpr));
+    skylineCanvas.height = Math.max(1, Math.floor((horizonY + 12) * dpr));
 
     const sctx = skylineCtx;
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
     sctx.clearRect(0, 0, skylineCanvas.width, skylineCanvas.height);
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     waterfrontLights.length = 0;
 
     const rand = createRng(2027);
@@ -664,7 +815,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         countdownSize: Math.min(185, Math.floor(width * 0.28)),
       };
     }
-    const topSize = Math.max(12, Math.min(54, Math.floor(width * 0.044)));
+    const topSize = Math.max(14, Math.min(54, Math.floor(width * 0.048)));
     const heroSize = Math.max(78, Math.min(168, Math.floor(width * 0.145)));
     return {
       kind: 'greeting' as const,
@@ -791,15 +942,9 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     }
 
     const drawAnimated3DLine = (text: string, fontSize: number, yOffset3D: number, isHero: boolean, delayStart: number, staggerMs: number) => {
-      sctx.save();
-      sctx.font = `700 ${fontSize}px "Cinzel", Georgia, serif`;
-      sctx.textAlign = 'center';
-      sctx.textBaseline = 'middle';
-
-      // Measure per-character positions for individual 3D kinetic animation
       const chars = Array.from(text);
-      const widths = chars.map((ch) => sctx.measureText(ch).width + (isHero ? fontSize * 0.04 : fontSize * 0.05));
-      const totalW = widths.reduce((sum, w) => sum + w, 0);
+      const glyphs = chars.map((ch) => getGlyphSprite(ch, fontSize, isHero));
+      const totalW = glyphs.reduce((sum, g) => sum + g.advance, 0);
       let cursorX = -totalW / 2;
 
       // Animated brushed-gold spotlight sweep traveling left-to-right across the text
@@ -808,9 +953,9 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
       for (let i = 0; i < chars.length; i++) {
         const ch = chars[i];
-        const cw = widths[i];
-        const charX = cursorX + cw / 2;
-        cursorX += cw;
+        const glyph = glyphs[i];
+        const charX = cursorX + glyph.advance / 2;
+        cursorX += glyph.advance;
 
         if (ch === ' ') continue;
 
@@ -833,59 +978,34 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         const perspX = Math.max(0.08, Math.cos(rotY * 0.9 + spinY));
 
         sctx.save();
-        sctx.globalAlpha = alpha;
         sctx.translate(p.sx, p.sy);
         sctx.transform(charScale * perspX, Math.sin(rotY + spinY * 0.35) * 0.12, 0, charScale, 0, 0);
+
+        const drawX = -glyph.logicalW / 2;
+        const drawY = -glyph.logicalH / 2;
 
         // 1. Deep 3D Sculpted Gold Extrusion
         const depthSteps = isHero ? 7 : 4;
         const extX = (-rotY * 18 - spinY * 6) / depthSteps;
         const extY = (-rotX * 12 + 2.4) / depthSteps;
         for (let d = depthSteps; d >= 1; d--) {
-          sctx.fillStyle = `rgba(${130 - d * 12}, ${82 - d * 8}, 14, ${0.72 - d * 0.06})`;
-          sctx.fillText(ch, extX * d, extY * d);
+          sctx.globalAlpha = alpha * (0.72 - d * 0.06);
+          sctx.drawImage(glyph.depth, drawX + extX * d, drawY + extY * d, glyph.logicalW, glyph.logicalH);
         }
 
         // 2. Radiant Warm Glow + Metallic Liquid Gold Face with Moving Specular Sweep
         const distToSweep = Math.abs(charX - sweepX);
         const sweepBoost = Math.max(0, 1 - distToSweep / (totalW * 0.18));
 
-        sctx.shadowColor =
-          sweepBoost > 0.3
-            ? 'rgba(255, 245, 200, 0.98)'
-            : isHero
-            ? 'rgba(255, 192, 52, 0.85)'
-            : 'rgba(255, 218, 120, 0.75)';
-        sctx.shadowBlur = (isHero ? 22 : 14) + sweepBoost * 18;
-
-        const grad = sctx.createLinearGradient(0, -fontSize * 0.55, 0, fontSize * 0.55);
-        if (isHero) {
-          grad.addColorStop(0, sweepBoost > 0.4 ? '#ffffff' : '#fff7cf');
-          grad.addColorStop(0.32, '#ffd859');
-          grad.addColorStop(0.54, '#fffbe8');
-          grad.addColorStop(0.76, '#e69f1e');
-          grad.addColorStop(1, '#ffe694');
-        } else {
-          grad.addColorStop(0, '#ffffff');
-          grad.addColorStop(0.45, sweepBoost > 0.35 ? '#ffffff' : '#ffefc0');
-          grad.addColorStop(0.85, '#f5c24c');
-          grad.addColorStop(1, '#fff5d6');
+        sctx.globalAlpha = alpha;
+        sctx.drawImage(glyph.base, drawX, drawY, glyph.logicalW, glyph.logicalH);
+        if (sweepBoost > 0.05) {
+          sctx.globalAlpha = alpha * sweepBoost;
+          sctx.drawImage(glyph.sweep, drawX, drawY, glyph.logicalW, glyph.logicalH);
         }
-        sctx.fillStyle = grad;
-        sctx.fillText(ch, 0, 0);
-
-        // 3. Crisp Specular Rim Edge Highlight
-        sctx.shadowBlur = 0;
-        sctx.lineWidth = isHero ? 1.25 : 0.75;
-        sctx.strokeStyle =
-          sweepBoost > 0.35
-            ? 'rgba(255, 255, 255, 0.95)'
-            : 'rgba(255, 246, 210, 0.65)';
-        sctx.strokeText(ch, 0, 0);
 
         sctx.restore();
       }
-      sctx.restore();
     };
 
     if (layout.kind === 'countdown') {
@@ -920,18 +1040,19 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   function spawnBurst(x: number, y: number, z: number, type: BurstType = 'rainbowPeony', customPalette: Palette | null = null) {
     const remaining = FIREWORK_PARTICLE_LIMIT - particles.length;
     if (remaining < 12) return;
-    const density = width < 640 ? 0.73 : 1;
-    const countFor = (count: number) => Math.min(remaining, Math.round(count * density));
+    const countFor = (count: number) => Math.min(remaining, count);
     const multiPals = pickDistinctPalettes(4);
     const palette = customPalette || multiPals[0];
 
     // Tint the brief glow with the same color family as the sparks.
+    const tint = hexToRgb(palette[1]);
     flashes.push({
       x,
       y,
       z,
       radius: type === 'grand' ? 112 : 68,
-      tint: hexToRgb(palette[1]),
+      tint,
+      colorCss: `rgb(${tint.r}, ${tint.g}, ${tint.b})`,
       alpha: 0.95,
     });
     addSkyGlow(palette[1], type === 'grand' ? 0.38 : 0.24);
@@ -945,7 +1066,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
     // 1. Grand Chrysanthemum with colorful satellite peony clusters
     if (type === 'grand') {
-      const count = Math.min(Math.floor(remaining * 0.45), Math.round(220 * density));
+      const count = Math.min(Math.floor(remaining * 0.45), 220);
       for (let i = 0; i < count; i++) {
         const theta = Math.random() * Math.PI * 2;
         const phi = Math.acos(2 * Math.random() - 1);
@@ -972,8 +1093,8 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         });
       }
 
-      const satCount = width < 640 ? 6 : 8;
-      const sparksPerSatellite = Math.min(Math.round(42 * density), Math.floor((remaining - count) / satCount));
+      const satCount = 8;
+      const sparksPerSatellite = Math.min(42, Math.floor((remaining - count) / satCount));
       for (let s = 0; s < satCount; s++) {
         const angle = (s / satCount) * Math.PI * 2;
         const sx = x + Math.cos(angle) * 74;
@@ -1334,18 +1455,20 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   function handleResize() {
     const nextWidth = Math.max(2, canvas.clientWidth);
     const nextHeight = Math.max(2, canvas.clientHeight);
-    const nextDpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
     if (nextWidth === width && nextHeight === height && nextDpr === dpr) return;
 
     width = nextWidth;
     height = nextHeight;
     horizonY = Math.max(1, Math.floor(height * SHORELINE_RATIO));
+    if (nextDpr !== dpr) clearGlyphCache();
     dpr = nextDpr;
 
-    canvas.width = Math.floor(width * dpr);
-    canvas.height = Math.floor(height * dpr);
-    sceneCanvas.width = width;
-    sceneCanvas.height = horizonY;
+    canvas.width = Math.max(1, Math.floor(width * dpr));
+    canvas.height = Math.max(1, Math.floor(height * dpr));
+    sceneCanvas.width = Math.max(1, Math.floor(width * dpr));
+    sceneCanvas.height = Math.max(1, Math.floor(horizonY * dpr));
+    sceneCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
     buildReflectionBands();
 
     initStars();
@@ -1356,6 +1479,11 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   startShow();
   const resizeObserver = new ResizeObserver(handleResize);
   resizeObserver.observe(canvas);
+  const handleFontsLoaded = () => clearGlyphCache();
+  document.fonts?.addEventListener?.('loadingdone', handleFontsLoaded);
+  document.fonts?.ready.then(() => {
+    if (!destroyed) clearGlyphCache();
+  });
 
   // Pointer listeners for 3D parallax
   function handlePointerMove(e: PointerEvent) {
@@ -1389,14 +1517,14 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     let topDistance = 0;
     for (let y = 0; y < waterHeight;) {
       const depth = y / waterHeight;
-      const bandHeight = Math.min(3 + Math.floor(depth * 4), waterHeight - y);
+      const bandHeight = Math.min(3 + Math.floor(depth * 5), waterHeight - y);
       const bottomDistance = sourceDistance((y + bandHeight) / waterHeight);
       reflectionBands.push({
         y,
         height: bandHeight,
         depth,
-        sourceY: horizonY - bottomDistance,
-        sourceHeight: bottomDistance - topDistance,
+        sourceY: Math.max(0, horizonY - bottomDistance),
+        sourceHeight: Math.max(1, bottomDistance - topDistance),
         opacity: 0.81 * (1 - depth) ** 1.32,
       });
       y += bandHeight;
@@ -1440,12 +1568,15 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     ctx.translate(0, horizonY);
     ctx.scale(1, -1);
     ctx.globalCompositeOperation = 'screen';
+    const srcW = sceneCanvas.width;
     for (const band of reflectionBands) {
       const shift = waveShift(band.y, band.depth, time);
       const overscan = band.depth * 11 + 1;
+      const srcY = Math.max(0, Math.min(sceneCanvas.height - 1, band.sourceY * dpr));
+      const srcH = Math.max(1, Math.min(sceneCanvas.height - srcY, band.sourceHeight * dpr));
       ctx.globalAlpha = band.opacity;
       ctx.drawImage(
-        sceneCanvas, 0, band.sourceY, width, band.sourceHeight,
+        sceneCanvas, 0, srcY, srcW, srcH,
         shift - overscan, -band.y - band.height, width + overscan * 2, band.height
       );
     }
@@ -1460,28 +1591,38 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     for (let i = Math.max(0, flashes.length - 5); i < flashes.length; i++) {
       const flash = flashes[i];
       const point = project3D(flash.x, flash.y, flash.z, rotY * 0.35, rotX * 0.35);
-      const { r, g, b } = flash.tint;
-      drawLightRipples(point.sx, point.sy, `rgb(${r}, ${g}, ${b})`, flash.radius * 0.48, flash.alpha * 0.9, i * 2.9, time);
+      drawLightRipples(point.sx, point.sy, flash.colorCss, flash.radius * 0.48, flash.alpha * 0.9, i * 2.9, time);
     }
     ctx.restore();
 
-    // Fine surface ripples stay visible between bursts.
+    // Fine surface ripples stay visible between bursts, batched by alpha bucket.
     ctx.save();
     ctx.fillStyle = '#86bded';
+    for (let b = 0; b < RIPPLE_BUCKETS; b++) rippleBuckets[b].length = 0;
     const rippleCount = Math.min(riverRipples.length, Math.ceil(width / 5));
     for (let i = 0; i < rippleCount; i++) {
       const ripple = riverRipples[i];
-      const depth = ripple.depth;
       const pulse = 0.5 + 0.5 * Math.sin(ripple.phase + time * 1.2);
-      const y = horizonY + depth * waterHeight;
-      const x = ripple.x * width + Math.sin(ripple.phase + time * 0.62) * (3 + depth * 12);
-      const halfLength = (4 + depth * 32) * ripple.length;
-      const thickness = 0.45 + depth * 0.95;
-      ctx.globalAlpha = (0.06 + pulse * 0.21) * (0.65 + depth * 0.35);
+      const alpha = (0.06 + pulse * 0.21) * (0.65 + ripple.depth * 0.35);
+      const bucket = Math.min(RIPPLE_BUCKETS - 1, Math.max(0, Math.floor((alpha / 0.32) * RIPPLE_BUCKETS)));
+      rippleBuckets[bucket].push(i);
+    }
+    for (let b = 0; b < RIPPLE_BUCKETS; b++) {
+      const list = rippleBuckets[b];
+      if (list.length === 0) continue;
+      ctx.globalAlpha = ((b + 0.5) / RIPPLE_BUCKETS) * 0.32;
       ctx.beginPath();
-      ctx.moveTo(x - halfLength, y);
-      ctx.quadraticCurveTo(x, y - thickness, x + halfLength, y);
-      ctx.quadraticCurveTo(x, y + thickness, x - halfLength, y);
+      for (let j = 0; j < list.length; j++) {
+        const ripple = riverRipples[list[j]];
+        const depth = ripple.depth;
+        const y = horizonY + depth * waterHeight;
+        const x = ripple.x * width + Math.sin(ripple.phase + time * 0.62) * (3 + depth * 12);
+        const halfLength = (4 + depth * 32) * ripple.length;
+        const thickness = 0.45 + depth * 0.95;
+        ctx.moveTo(x - halfLength, y);
+        ctx.quadraticCurveTo(x, y - thickness, x + halfLength, y);
+        ctx.quadraticCurveTo(x, y + thickness, x - halfLength, y);
+      }
       ctx.fill();
     }
     ctx.restore();
@@ -1491,15 +1632,24 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   }
 
   // ========================================================================
-  // MAIN RENDER LOOP (CAPPED AT 30 FPS)
+  // MAIN RENDER LOOP (SMOOTH 60 FPS WITH DELTA-NORMALIZED 30-FPS REFERENCE PHYSICS)
   // ========================================================================
+  const STEP_MS = 1000 / 30;
+  const MIN_FRAME_MS = 1000 / 62;
   let lastAmbientBurst = performance.now();
   let lastRender = 0;
 
   function render(now: number) {
     animFrameId = requestAnimationFrame(render);
-    if (document.hidden || now - lastRender < 1000 / 30) return;
+    if (document.hidden) {
+      lastRender = now;
+      return;
+    }
+    if (lastRender !== 0 && now - lastRender < MIN_FRAME_MS) return;
+    const deltaMs = lastRender === 0 ? 1000 / 60 : now - lastRender;
     lastRender = now;
+    const dt = Math.min(2.2, Math.max(0.15, deltaMs / STEP_MS));
+    const trailScale = Math.min(2.4, Math.max(1, 1 / Math.max(0.42, dt)));
     const elapsed = now - showStartTime;
 
     // Trigger scheduled choreography events
@@ -1530,8 +1680,9 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     }
 
     // Smooth 3D camera parallax
-    mouse.x += (mouse.tx - mouse.x) * 0.05;
-    mouse.y += (mouse.ty - mouse.y) * 0.05;
+    const parallaxEase = 1 - Math.pow(0.95, dt);
+    mouse.x += (mouse.tx - mouse.x) * parallaxEase;
+    mouse.y += (mouse.ty - mouse.y) * parallaxEase;
     const rotY = mouse.x * 0.14 + Math.sin(now * 0.00055) * 0.055;
     const rotX = mouse.y * 0.08 + Math.cos(now * 0.00045) * 0.025;
 
@@ -1539,6 +1690,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     // 1. DRAW SKY + FIREWORKS + SKYLINE ONTO OFFSCREEN SCENE CANVAS
     // ----------------------------------------------------------------------
     const sctx = sceneCtx;
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const skyGrad = sctx.createLinearGradient(0, 0, 0, horizonY);
     skyGrad.addColorStop(0, '#02040d');
     skyGrad.addColorStop(0.6, '#050b1f');
@@ -1563,60 +1715,68 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
       gGrad.addColorStop(1, 'rgba(0,0,0,0)');
       sctx.fillStyle = gGrad;
       sctx.fillRect(0, 0, width, horizonY);
-      skyGlow.intensity *= 0.94;
+      skyGlow.intensity *= Math.pow(0.94, dt);
     }
 
-    // Twinkling stars
+    // Twinkling stars batched into alpha buckets to avoid hundreds of arc fills
+    for (let b = 0; b < STAR_BUCKETS; b++) starBuckets[b].length = 0;
     for (let i = 0; i < stars.length; i++) {
       const st = stars[i];
-      st.phase += st.speed;
+      st.phase += st.speed * dt;
       const a = st.alpha * (0.55 + 0.45 * Math.sin(st.phase));
-      sctx.fillStyle = `rgba(235, 244, 255, ${a})`;
+      const bucket = Math.min(STAR_BUCKETS - 1, Math.max(0, Math.floor(a * STAR_BUCKETS)));
+      starBuckets[bucket].push(i);
+    }
+    for (let b = 0; b < STAR_BUCKETS; b++) {
+      const list = starBuckets[b];
+      if (list.length === 0) continue;
+      sctx.fillStyle = `rgba(235, 244, 255, ${(b + 0.5) / STAR_BUCKETS})`;
       sctx.beginPath();
-      sctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      for (let j = 0; j < list.length; j++) {
+        const st = stars[list[j]];
+        sctx.moveTo(st.x + st.r, st.y);
+        sctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+      }
       sctx.fill();
     }
 
     // Composite the halos normally so simultaneous bursts don't add up to a white disk.
     sctx.save();
 
+    const flashAlphaDecay = Math.pow(0.86, dt);
+    const flashRadiusGrowth = Math.pow(1.06, dt);
     for (let i = flashes.length - 1; i >= 0; i--) {
       const f = flashes[i];
       const p = project3D(f.x, f.y, f.z, rotY * 0.35, rotX * 0.35);
       const rad = f.radius * p.scale;
-      const grad = sctx.createRadialGradient(p.sx, p.sy, 0, p.sx, p.sy, rad);
       const { r, g, b } = f.tint;
-      // A pale, tinted rim expands around the colored trails.
-      const lightTint = [r, g, b].map((channel) => Math.round((channel + 255) / 2)).join(', ');
-      grad.addColorStop(0, `rgba(255, 245, 226, ${f.alpha * 0.58})`);
-      grad.addColorStop(0.27, `rgba(${r}, ${g}, ${b}, ${f.alpha * 0.24})`);
-      grad.addColorStop(0.46, `rgba(${r}, ${g}, ${b}, ${f.alpha * 0.1})`);
-      grad.addColorStop(0.64, `rgba(${lightTint}, ${f.alpha * 0.82})`);
-      grad.addColorStop(0.75, `rgba(${r}, ${g}, ${b}, ${f.alpha * 0.36})`);
-      grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-      sctx.fillStyle = grad;
-      sctx.beginPath();
-      sctx.arc(p.sx, p.sy, rad, 0, Math.PI * 2);
-      sctx.fill();
+      const flashSprite = getFlashSprite(r, g, b);
+      sctx.globalAlpha = f.alpha;
+      sctx.drawImage(flashSprite, p.sx - rad, p.sy - rad, rad * 2, rad * 2);
 
-      f.alpha *= 0.86;
-      f.radius *= 1.06;
+      f.alpha *= flashAlphaDecay;
+      f.radius *= flashRadiusGrowth;
       if (f.alpha < 0.02) flashes.splice(i, 1);
     }
+    sctx.globalAlpha = 1;
 
     sctx.globalCompositeOperation = 'lighter';
+    sctx.lineCap = 'round';
+    sctx.lineJoin = 'round';
 
     // Ascending Fuse Rockets
+    const maxRocketTrail = Math.round(14 * trailScale);
+    const fuseTipSprite = getSparkSprite('#fffbe6');
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
-      r.age++;
-      r.x += r.vx;
-      r.y += r.vy;
-      r.z += r.vz;
+      r.age += dt;
+      r.x += r.vx * dt;
+      r.y += r.vy * dt;
+      r.z += r.vz * dt;
 
       const p = project3D(r.x, r.y, r.z, rotY * 0.35, rotX * 0.35);
       r.trail.push({ sx: p.sx, sy: p.sy });
-      if (r.trail.length > 14) r.trail.shift();
+      while (r.trail.length > maxRocketTrail) r.trail.shift();
 
       // Luminous ascending fuse tail
       if (r.trail.length > 1) {
@@ -1632,10 +1792,8 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
       }
 
       // Glowing fuse tip
-      sctx.fillStyle = '#fffbe6';
-      sctx.beginPath();
-      sctx.arc(p.sx, p.sy, Math.max(1.8, 2.8 * p.scale), 0, Math.PI * 2);
-      sctx.fill();
+      const tipRad = Math.max(1.8, 2.8 * p.scale);
+      sctx.drawImage(fuseTipSprite, p.sx - tipRad, p.sy - tipRad, tipRad * 2, tipRad * 2);
 
       if (r.age >= r.duration) {
         spawnBurst(r.x, r.y, r.z, r.type, r.palette);
@@ -1646,13 +1804,14 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     // 3D Firework Particles (with Color-Change & Crossette Mid-Air Splitting)
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
-      pt.vx *= pt.drag;
-      pt.vy = pt.vy * pt.drag + pt.gravity;
-      pt.vz *= pt.drag;
-      pt.x += pt.vx;
-      pt.y += pt.vy;
-      pt.z += pt.vz;
-      pt.life -= pt.decay;
+      const dragFactor = Math.pow(pt.drag, dt);
+      pt.vx *= dragFactor;
+      pt.vy = pt.vy * dragFactor + pt.gravity * dt;
+      pt.vz *= dragFactor;
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.z += pt.vz * dt;
+      pt.life -= pt.decay * dt;
 
       if (pt.life <= 0) {
         // Crossette mid-air split into colorful mini-stars!
@@ -1687,7 +1846,8 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
       const p = project3D(pt.x, pt.y, pt.z, rotY * 0.35, rotX * 0.35);
       pt.trail.push({ sx: p.sx, sy: p.sy });
-      if (pt.trail.length > pt.maxTrail) pt.trail.shift();
+      const maxPtTrail = Math.round(pt.maxTrail * trailScale);
+      while (pt.trail.length > maxPtTrail) pt.trail.shift();
 
       // Hengiku color transition in second half of spark's life
       const activeColor = pt.altColor && pt.life < 0.48 ? pt.altColor : pt.color;
@@ -1695,6 +1855,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
       // Strobe twinkle
       const strobeMult = pt.strobe ? (Math.sin(now * 0.04 + i) > 0 ? 1 : 0.28) : 1;
       const alpha = Math.max(0, Math.min(1, pt.life * strobeMult));
+      if (alpha <= 0.01) continue;
 
       // Draw luminous trail
       if (pt.trail.length > 1) {
@@ -1714,12 +1875,10 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         sctx.stroke();
       }
 
-      // Draw bright spark core
+      // Draw bright spark core with pre-rendered circle sprite
+      const sparkRad = Math.max(0.9, pt.size * p.scale);
       sctx.globalAlpha = alpha;
-      sctx.fillStyle = activeColor;
-      sctx.beginPath();
-      sctx.arc(p.sx, p.sy, Math.max(0.9, pt.size * p.scale), 0, Math.PI * 2);
-      sctx.fill();
+      sctx.drawImage(getSparkSprite(activeColor), p.sx - sparkRad, p.sy - sparkRad, sparkRad * 2, sparkRad * 2);
     }
     sctx.globalAlpha = 1;
 
@@ -1728,30 +1887,27 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
     // Dense 3D Sparkling Gold Glitter Overlay on top of the Text Core
     if (textParticles.length > 0 && textMode !== 'none') {
-      const ease = textMode === 'countdown' ? 0.2 : 0.11;
+      const baseEase = textMode === 'countdown' ? 0.2 : 0.11;
+      const ease = 1 - Math.pow(1 - baseEase, dt);
+      const whiteSpark = getSparkSprite('#ffffff');
       for (let i = 0; i < textParticles.length; i++) {
         const tp = textParticles[i];
         tp.x += (tp.tx - tp.x) * ease;
         tp.y += (tp.ty - tp.y) * ease;
         tp.z += (tp.tz - tp.z) * ease;
-        tp.alpha = Math.min(1, tp.alpha + 0.07);
+        tp.alpha = Math.min(1, tp.alpha + 0.07 * dt);
 
         const p = project3D(tp.x, tp.y, tp.z, rotY, rotX);
         const twinkle = 0.5 + 0.5 * Math.sin(now * 0.01 + tp.phase);
 
         sctx.globalAlpha = tp.alpha * twinkle * 0.9;
-        sctx.fillStyle = tp.goldTone;
         const r = tp.size * p.scale;
-        sctx.beginPath();
-        sctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
-        sctx.fill();
+        sctx.drawImage(getSparkSprite(tp.goldTone), p.sx - r, p.sy - r, r * 2, r * 2);
 
         // Bright white diamond sparkle glints across the gold letters
         if (twinkle > 0.92 && i % 5 === 0) {
-          sctx.fillStyle = '#ffffff';
-          sctx.beginPath();
-          sctx.arc(p.sx, p.sy, r * 1.5, 0, Math.PI * 2);
-          sctx.fill();
+          const sr = r * 1.5;
+          sctx.drawImage(whiteSpark, p.sx - sr, p.sy - sr, sr * 2, sr * 2);
         }
       }
       sctx.globalAlpha = 1;
@@ -1759,18 +1915,20 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
 
     sctx.restore();
 
-    // Draw City Skyline, Mountains, Clock Tower & Arched Bridge on top of sky
+    // Draw City Skyline, Mountains, Clock Tower & Arched Bridge on top of sky at 1:1 Retina pixels
+    sctx.save();
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
     sctx.drawImage(skylineCanvas, 0, 0);
+    sctx.restore();
 
     // ----------------------------------------------------------------------
     // 2. COMPOSITE THE BACKGROUND SCENE AND THE RIVER
     // ----------------------------------------------------------------------
     ctx.save();
-    ctx.scale(dpr, dpr);
-
-    ctx.drawImage(sceneCanvas, 0, 0, width, horizonY);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(sceneCanvas, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawRiver(now, rotY, rotX);
-
     ctx.restore();
   }
 
@@ -1779,9 +1937,11 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   return {
     ...controls,
     destroy() {
+      destroyed = true;
       cancelAnimationFrame(animFrameId);
       clearScheduledTimers();
       resizeObserver.disconnect();
+      document.fonts?.removeEventListener?.('loadingdone', handleFontsLoaded);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('pointermove', handlePointerMove);
     },

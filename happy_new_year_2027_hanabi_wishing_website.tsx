@@ -309,12 +309,16 @@ function WishThreads({ mode, words = [] }: { mode: 'weave' | 'vortex'; words?: s
   useEffect(() => {
     const canvas = threadCanvas.current;
     const drawingContext = canvas?.getContext('2d');
-    if (!drawingContext || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!canvas || !drawingContext || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const ctx = drawingContext;
 
-    // A bounded surface and two batched strokes keep the short effects inexpensive.
+    // A bounded Retina-crisp surface and two batched strokes keep the short effects smooth at 60 FPS.
     const width = 660;
     const height = 490;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const centerX = width / 2;
     const centerY = height / 2;
     const fibers = Array.from({ length: 228 }, (_, index) => {
@@ -338,7 +342,7 @@ function WishThreads({ mode, words = [] }: { mode: 'weave' | 'vortex'; words?: s
     function draw(now: number) {
       const progress = Math.min(1, (now - start) / duration);
       if (progress < 1) frameId = requestAnimationFrame(draw);
-      if (now - lastFrame < 31 && progress < 1) return;
+      if (now - lastFrame < 15 && progress < 1) return;
       lastFrame = now;
       ctx.clearRect(0, 0, width, height);
       const glow = isVortex
@@ -460,6 +464,7 @@ function CinematicLetter3DExperience({
           position: absolute; left: 50%; bottom: var(--cover-bottom);
           width: var(--cover-width); aspect-ratio: 1.64; transform: translateX(-50%);
           perspective: 1100px; transition: bottom .75s ease, transform .75s ease;
+          will-change: transform, bottom;
         }
         .stage-opening .wish-envelope { bottom: 22%; transform: translateX(-50%) scale(.94); }
         .wish-envelope-shell { position: absolute; inset: 0; animation: wish-weave-in 1.45s ease both; }
@@ -533,12 +538,12 @@ function CinematicLetter3DExperience({
         .wish-keepsake.has-photo { place-content: stretch; grid-template-rows: auto minmax(0, 1fr); }
         .wish-keepsake-title { text-align: center; max-width: 100%; overflow-wrap: anywhere; }
         .wish-keepsake img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
-        .stage-opening .wish-flap { animation: wish-flip 1.06s .22s ease-in-out both; }
-        .stage-opening .wish-rose { animation: wish-seal-release .72s ease both; }
+        .stage-opening .wish-flap { animation: wish-flip 1.06s .22s ease-in-out both; will-change: transform, opacity; }
+        .stage-opening .wish-rose { animation: wish-seal-release .72s ease both; will-change: transform, opacity; }
         .stage-opening .wish-petal { animation: wish-petal-release .72s ease-out both; }
         .stage-opening .wish-pocket, .stage-opening .wish-envelope-base,
         .stage-opening .wish-fold, .stage-opening .wish-cover-name { animation: wish-pocket-away 3.5s ease both; }
-        .stage-opening .wish-keepsake { animation: wish-card-lift 3.5s cubic-bezier(.22,.68,.28,1) both; }
+        .stage-opening .wish-keepsake { animation: wish-card-lift 3.5s cubic-bezier(.22,.68,.28,1) both; will-change: transform, opacity; }
         .wish-paper {
           width: min(740px, 100%); align-self: center; justify-self: center; position: relative;
           isolation: isolate; padding: 42px clamp(28px, 6vw, 66px) 38px;
@@ -954,7 +959,7 @@ export default function App() {
         <button
           onClick={toggleSound}
           title={soundOn ? 'Mute Fireworks' : 'Enable Firework Sound'}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-900/55 hover:bg-slate-800/75 border border-white/15 backdrop-blur-md text-xs font-medium text-amber-100 transition active:scale-95"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-900/75 sm:bg-slate-900/55 hover:bg-slate-800/80 border border-white/15 sm:backdrop-blur-md text-xs font-medium text-amber-100 transition active:scale-95"
         >
           {soundOn ? <Volume2 className="w-4 h-4 text-amber-300" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
           <span className="hidden sm:inline">{soundOn ? 'Sound On' : 'Sound Off'}</span>
@@ -963,7 +968,7 @@ export default function App() {
         <button
           onClick={handleReplay}
           title="Replay New Year Show"
-          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-900/55 hover:bg-slate-800/75 border border-white/15 backdrop-blur-md text-xs font-medium text-slate-100 transition active:scale-95"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-900/75 sm:bg-slate-900/55 hover:bg-slate-800/80 border border-white/15 sm:backdrop-blur-md text-xs font-medium text-slate-100 transition active:scale-95"
         >
           <RotateCcw className="w-4 h-4 text-amber-200" />
           <span className="hidden md:inline">Replay</span>
@@ -980,7 +985,7 @@ export default function App() {
             }
           }}
           title="Open Surprise Letter"
-          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/40 backdrop-blur-md text-xs font-medium text-amber-100 transition active:scale-95"
+          className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-amber-500/25 sm:bg-amber-500/20 hover:bg-amber-500/35 border border-amber-300/40 sm:backdrop-blur-md text-xs font-medium text-amber-100 transition active:scale-95"
         >
           <Mail className="w-4 h-4 text-amber-300" />
           <span className="hidden sm:inline">Open Letter</span>
