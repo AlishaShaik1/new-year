@@ -5,12 +5,15 @@ type Velocity = { vx: number; vy: number; vz: number };
 type ScreenPoint = { sx: number; sy: number };
 type BurstType = 'grand' | 'rainbowPeony' | 'colorChange' | 'crossette' | 'willow' | 'silverTip';
 type Palette = string[];
-type Rocket = Position & Velocity & {
+type Rocket = Position & {
+  sx: number;
+  sy: number;
+  sz: number;
   tx: number;
   ty: number;
   tz: number;
-  age: number;
-  duration: number;
+  launchAt: number;
+  flightMs: number;
   type: BurstType;
   palette: Palette | null;
   trail: ScreenPoint[];
@@ -1284,21 +1287,32 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     }
   }
 
-  function launchRocket(targetX: number, targetY: number, targetZ = 0, type: BurstType = 'rainbowPeony', palette: Palette | null = null, customDuration?: number) {
+  const STEP_MS = 1000 / 30;
+
+  function launchRocket(
+    targetX: number,
+    targetY: number,
+    targetZ = 0,
+    type: BurstType = 'rainbowPeony',
+    palette: Palette | null = null,
+    flightMs?: number,
+    launchAt = performance.now(),
+  ) {
+    const startX = targetX * 0.65;
     const startY = horizonY * 0.52; // relative to center
-    const duration = customDuration ?? 48 + Math.floor(Math.random() * 16);
+    const durationMs = flightMs ?? (48 + Math.floor(Math.random() * 16)) * STEP_MS;
     rockets.push({
-      x: targetX * 0.65,
+      x: startX,
       y: startY,
       z: targetZ,
+      sx: startX,
+      sy: startY,
+      sz: targetZ,
       tx: targetX,
       ty: targetY,
       tz: targetZ,
-      vx: (targetX - targetX * 0.65) / duration,
-      vy: (targetY - startY) / duration,
-      vz: 0,
-      age: 0,
-      duration,
+      launchAt,
+      flightMs: durationMs,
       type,
       palette,
       trail: [],
@@ -1354,12 +1368,17 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     const spread = Math.min(350, width * 0.35);
 
     scheduledEvents = [
-      // Phase 1: Sparkling 3D Countdown (3 -> 2 -> 1) with clear sky
+      // Phase 1: Sparkling 3D Countdown (3 -> 2 -> 1) + Ascending Fuse Rocket rising from ground to burst 0.1s after '1'
       { time: 100, fired: false, fn: () => morphTextParticles(['3'], { isCountdown: true }) },
+      {
+        time: 400,
+        fired: false,
+        fn: () => launchRocket(0, -75, 0, 'grand', HANABI_PALETTES.gold, 2700, showStartTime + 400),
+      },
       { time: 1050, fired: false, fn: () => morphTextParticles(['2'], { isCountdown: true }) },
       { time: 2000, fired: false, fn: () => morphTextParticles(['1'], { isCountdown: true }) },
 
-      // Phase 2: Clear '1' at 3000ms, then first grand burst explodes 0.1s later at 3100ms
+      // Phase 2: Clear '1' at 3000ms (rocket hits target & bursts at 3100ms, 0.1s after '1' completes)
       {
         time: 3000,
         fired: false,
@@ -1370,25 +1389,20 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         },
       },
       {
-        time: 3100,
-        fired: false,
-        fn: () => spawnBurst(0, -75, 0, 'grand', HANABI_PALETTES.gold),
-      },
-      {
         time: 3450,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.8, -85, -30, 'rainbowPeony', HANABI_PALETTES.crimson, 42);
-          launchRocket(spread * 0.8, -90, -20, 'colorChange', HANABI_PALETTES.cyan, 42);
+          launchRocket(-spread * 0.8, -85, -30, 'rainbowPeony', HANABI_PALETTES.crimson, 1350);
+          launchRocket(spread * 0.8, -90, -20, 'colorChange', HANABI_PALETTES.cyan, 1350);
         },
       },
       {
         time: 4000,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.4, -110, 20, 'crossette', HANABI_PALETTES.magenta, 42);
-          launchRocket(spread * 0.4, -105, 10, 'crossette', HANABI_PALETTES.emerald, 42);
-          launchRocket(0, -130, -40, 'rainbowPeony', HANABI_PALETTES.violet, 42);
+          launchRocket(-spread * 0.4, -110, 20, 'crossette', HANABI_PALETTES.magenta, 1350);
+          launchRocket(spread * 0.4, -105, 10, 'crossette', HANABI_PALETTES.emerald, 1350);
+          launchRocket(0, -130, -40, 'rainbowPeony', HANABI_PALETTES.violet, 1350);
         },
       },
 
@@ -1406,31 +1420,31 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
         time: 5250,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.9, -65, -70, 'colorChange', HANABI_PALETTES.amber, 44);
-          launchRocket(spread * 0.9, -70, -70, 'rainbowPeony', HANABI_PALETTES.sapphire, 44);
+          launchRocket(-spread * 0.9, -65, -70, 'colorChange', HANABI_PALETTES.amber, 1400);
+          launchRocket(spread * 0.9, -70, -70, 'rainbowPeony', HANABI_PALETTES.sapphire, 1400);
         },
       },
       {
         time: 6050,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.55, -125, -80, 'crossette', HANABI_PALETTES.magenta, 42);
-          launchRocket(spread * 0.55, -125, -80, 'silverTip', HANABI_PALETTES.cyan, 42);
+          launchRocket(-spread * 0.55, -125, -80, 'crossette', HANABI_PALETTES.magenta, 1300);
+          launchRocket(spread * 0.55, -125, -80, 'silverTip', HANABI_PALETTES.cyan, 1300);
         },
       },
       {
-        time: 6850,
+        time: 6750,
         fired: false,
         fn: () => {
-          launchRocket(-spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold, 42);
-          launchRocket(0, -135, -90, 'rainbowPeony', HANABI_PALETTES.emerald, 42);
-          launchRocket(spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold, 42);
+          launchRocket(-spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold, 1300);
+          launchRocket(0, -135, -90, 'rainbowPeony', HANABI_PALETTES.emerald, 1300);
+          launchRocket(spread * 0.75, -95, -60, 'willow', HANABI_PALETTES.gold, 1300);
         },
       },
 
-      // Phase 4: Reveal BIG Interactive 3D Woven Envelope quickly after greeting text settles
+      // Phase 4: Reveal BIG Interactive 3D Woven Envelope quickly (~0.75s after greeting letters settle)
       {
-        time: 7550,
+        time: 7250,
         fired: false,
         fn: () => {
           options.onLetterReady?.();
@@ -1635,7 +1649,6 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
   // ========================================================================
   // MAIN RENDER LOOP (SMOOTH 60 FPS WITH DELTA-NORMALIZED 30-FPS REFERENCE PHYSICS)
   // ========================================================================
-  const STEP_MS = 1000 / 30;
   const MIN_FRAME_MS = 1000 / 62;
   let lastAmbientBurst = performance.now();
   let lastRender = 0;
@@ -1667,7 +1680,7 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     }
 
     // Rich multi-colored ambient fireworks continuously lighting the sky after the main show
-    if (elapsed > 8600 && now - lastAmbientBurst > 1450) {
+    if (elapsed > 8400 && now - lastAmbientBurst > 1450) {
       lastAmbientBurst = now;
       const spread = Math.min(370, width * 0.38);
       const burstCount = Math.random() > 0.42 ? 2 : 1;
@@ -1774,10 +1787,11 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
     const fuseTipSprite = getSparkSprite('#fffbe6');
     for (let i = rockets.length - 1; i >= 0; i--) {
       const r = rockets[i];
-      r.age += dt;
-      r.x += r.vx * dt;
-      r.y += r.vy * dt;
-      r.z += r.vz * dt;
+      const progress = Math.min(1, Math.max(0, (now - r.launchAt) / r.flightMs));
+      const ease = 1 - Math.pow(1 - progress, 1.35);
+      r.x = r.sx + (r.tx - r.sx) * ease;
+      r.y = r.sy + (r.ty - r.sy) * ease;
+      r.z = r.sz + (r.tz - r.sz) * ease;
 
       const p = project3D(r.x, r.y, r.z, rotY * 0.35, rotX * 0.35);
       r.trail.push({ sx: p.sx, sy: p.sy });
@@ -1800,8 +1814,8 @@ export function mountHanabiBackground(canvas: HTMLCanvasElement, options: Hanabi
       const tipRad = Math.max(1.8, 2.8 * p.scale);
       sctx.drawImage(fuseTipSprite, p.sx - tipRad, p.sy - tipRad, tipRad * 2, tipRad * 2);
 
-      if (r.age >= r.duration) {
-        spawnBurst(r.x, r.y, r.z, r.type, r.palette);
+      if (progress >= 1) {
+        spawnBurst(r.tx, r.ty, r.tz, r.type, r.palette);
         rockets.splice(i, 1);
       }
     }
